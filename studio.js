@@ -1,5 +1,7 @@
+import {makeStride} from "./stride.js?v=pelt-1";
+import {coat} from "./coat.js?v=pelt-1";
 import * as T from "./assets/vendor/three/three.module.min.js";
-import { createWorld } from "./studio-world.js?v=stride-4";
+import { createWorld } from "./studio-world.js?v=pelt-1";
 
 const clamp = (n) => Math.min(1, Math.max(0, n));
 const ease = (n) => n * n * (3 - 2 * n);
@@ -10,8 +12,8 @@ const rooms = ["overview", "plan", "core", "progress", "achievements"];
 // Time along the tour, subject X/Z and yaw, camera boom X/Y/Z, focus height,
 // horizontal and vertical shift of the optical centre. Positions in metres.
 const shots = [
-  [0,0,0,0, 0,.47,2.19,.477,0,-.28],
-  [.09,0,.2,0, 0,.568,1.88,.57,0,-.06],
+  [0,0,0,0, 0,.585,2.107,.502,0,-.183],
+  [.09,0,.2,0, 0,.616,1.88,.54,0,-.041],
   [.18,0,.61,0, 0,.82,1.68,.78,0,.08],
   [.25,.06,1.01,.35, -.26,1.03,1.87,1.12,0,.2],
   [.34,.46,1.19,1.69, -.91,.63,4.78,.56,0,.08],
@@ -163,13 +165,13 @@ export function createStudio(app) {
 
   const locate=markers(host,world,camera);
   const feet=[];
-  const from=new T.Vector3(), pad=new T.Vector3(), corrected=new T.Vector3();
+  const pad=new T.Vector3();
   const trail=document.createElementNS("http://www.w3.org/2000/svg","svg");
   trail.innerHTML='<path fill="none" stroke="#ff2561" stroke-width="2.6" stroke-linecap="round"/>';
   trail.setAttribute("class","brand-trail");
   let logoX=0,logoY=0;
   host.append(trail);
-  let speed=0, loop=0, intro=0;
+  let whiskerMaterial, intro=0, stridePose, previousRoute=0, resetPose=false;
   let passages=[], awards=[], finish=0, earned=[];
   const sideKey=new T.PointLight(0xaccdff,0,9);
   scene.add(sideKey);
@@ -227,10 +229,9 @@ export function createStudio(app) {
   function compose(t,step,animate) {
     const [,x,z,yaw,dx,cy,dz,ay,sx,sy]=shotAt(t);
     const cover=1-ramp(t,.09,.38);
-    const parked=ramp(t,.84,1)*ramp(sx,.44,.82);
-    const arc=loop*.88;
+    if(animate) intro+=step;
     const start=(1-ramp(t,0,.15))*(1-ease(clamp(intro/.93)))*.19;
-    actor.set(x+parked*.066*Math.sin(arc),.405,z-start+parked*.34*Math.cos(arc));
+    actor.set(x,.405,z-start);
     const look=Math.atan2(dx,dz);
     // The camera is driven only by the route, never by breathing or the gait.
     const extra=cover*Math.max(0,.455-camera.aspect)*2.1;
@@ -244,54 +245,19 @@ export function createStudio(app) {
     camera.projectionMatrix.elements[9]+=sy;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     camera.updateMatrixWorld();
-    const turn=parked*(look+.18*Math.sin(arc)-.24);
-    const heading=yaw+turn;
+    const heading=yaw;
     if(cat) {
       cat.visible=routeIsOpen();
+      whiskerMaterial.opacity=.16*cover+.034*(1-cover);
       shadow.visible=cat.visible;
-      const v=from.copy(cat.position).distanceTo(actor)/Math.max(step,.01);
-      speed=T.MathUtils.damp(speed,Math.min(v,6.6),13,step);
       cat.position.copy(actor);
       cat.rotation.y=heading;
-      const run=ramp(t,.19,.36);
-      walk.setEffectiveWeight(1-run);
-      gallop.setEffectiveWeight(run);
-      // A stride covers 1.62 m in the clip. Bound cadence during skip-scrolls.
-      const stride=Math.min(1.86,Math.max(.63,speed*.56/1.62));
-      gallop.timeScale=stride;
-      walk.timeScale=(intro<.93?.69:.17)+.91*ramp(t,0,.18);
-      for(const foot of feet) foot.bone.position.copy(foot.bind);
-      if(animate) {
-        mixer.update(step);
-        loop+=step*stride*2.7;
-        intro+=step;
-      } else mixer.setTime(0);
-      shadow.position.set(actor.x,.032,actor.z);
+      const phase=stridePose(step,animate,t<previousRoute?-1:1,resetPose);
+      previousRoute=t;
+      resetPose=false;
+      shadow.position.set(x,.029,actor.z);
       shadow.rotation.z=heading-Math.PI/2;
-      cat.updateMatrixWorld();
-      feet.forEach(foot=>{
-        const {bone,spot,plant}=foot;
-        bone.getWorldPosition(pad);
-        // Keep the loaded wrist/hock in world space until lift-off. Allow
-        // release on large jumps in scroll position rather than stretching skin.
-        const loaded=pad.y<.103 && animate;
-        if(!foot.loaded || !loaded) plant.copy(pad);
-        foot.loaded=loaded;
-        if(loaded) {
-          const err=plant.distanceTo(pad);
-          if(err>.14) plant.lerp(pad,1-.14/err);
-          corrected.copy(plant);
-          corrected.y=pad.y;
-          pad.lerp(corrected,1-ramp(pad.y,.086,.103));
-          bone.position.copy(bone.parent.worldToLocal(corrected.copy(pad)));
-          bone.updateMatrixWorld();
-        }
-        spot.position.set(pad.x+.037*Math.sin(heading),.039,pad.z+.037*Math.cos(heading));
-        spot.rotation.z=heading-Math.PI/2;
-        spot.visible=cat.visible;
-        spot.material.opacity=1-ramp(pad.y,.095,.21);
-      });
-      host.dataset.stride=(run>.5?gallop.time:walk.time).toFixed(3);
+      host.dataset.stride=phase.toFixed(4);
     }
     const lightAngle=look+.32;
     cool.position.set(actor.x-2.7*Math.cos(lightAngle),3.48,actor.z+2.7*Math.sin(lightAngle));
@@ -337,7 +303,14 @@ export function createStudio(app) {
     previousTime=now;
     if(!state.motion && routeIsOpen()) cameraRoute=Math.round(wantedRoute);
     else if(snap || !animate) cameraRoute=wantedRoute;
-    else cameraRoute=T.MathUtils.damp(cameraRoute,wantedRoute,6.7,step);
+    else {
+      const gap=wantedRoute-cameraRoute;
+      const fast=ramp(Math.abs(gap),.23,.86);
+      const rate=mix(5.8,7.8,fast);
+      const limit=step*mix(cameraRoute<.4?.53:.46,4.1,fast);
+      cameraRoute+=T.MathUtils.clamp(gap*(1-Math.exp(-rate*step)),-limit,limit);
+    }
+    resetPose=snap;
     snap=false;
     compose(cameraRoute,step,animate);
     host.dataset.room=rooms[Math.min(4,Math.floor(cameraRoute+.23))];
@@ -348,66 +321,29 @@ export function createStudio(app) {
   function getPanther() {
     if(load || assetError || !routeIsOpen()) return;
     load=import("./assets/vendor/three/loaders/GLTFLoader.js").then(async ({GLTFLoader})=>{
-      const gltf=await new GLTFLoader().loadAsync("./assets/studio-leopard.glb?v=stride-4");
+      const [gltf,texture]=await Promise.all([
+        new GLTFLoader().loadAsync("./assets/studio-leopard.glb?v=pelt-1"),
+        new T.TextureLoader().loadAsync("./assets/leopard-coat.webp"),
+      ]);
+      texture.colorSpace=T.SRGBColorSpace;
+      texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
       cat=gltf.scene;
-      cat.traverse(node=>{
-        if(!node.isSkinnedMesh) return;
-        node.frustumCulled=false;
-        const m=node.material;
-        m.color.setScalar(.31);
-        m.metalnessMap=null;
-        m.roughnessMap=null;
-        m.metalness=.025;
-        m.roughness=.78;
-        m.normalScale?.set(.61,.61);
-        m.onBeforeCompile=shader=>{
-          shader.vertexShader="varying vec3 rest;\n"+shader.vertexShader.replace("#include <begin_vertex>",
-            "#include <begin_vertex>\nrest=position; transformed.y-=smoothstep(.24,.41,position.y)*(1.-smoothstep(.46,.64,position.z))*.085;");
-          shader.fragmentShader="varying vec3 rest;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
-            #include <map_fragment>
-            vec2 grid=(rest.zy+rest.xx*.37)*14.;
-            vec2 cell=floor(grid);
-            vec2 shift=fract(sin(vec2(dot(cell,vec2(12.,73.)),dot(cell,vec2(67.,90.))))*587.3);
-            float ring=length(fract(grid)-.5+(shift-.5)*.37);
-            float mark=1.-smoothstep(.028,.087,abs(ring-.239));
-            float hair=fract(sin(dot(floor(rest*vec3(710.,840.,330.)),vec3(17.,83.,60.)))*4938.);
-            diffuseColor.rgb*=1.-mark*.42*(1.-smoothstep(.53,.81,rest.z))+(hair-.5)*.25;
-            float eye=smoothstep(.01,.045,diffuseColor.g-max(diffuseColor.r,diffuseColor.b)*1.13);
-            vec2 lens=(rest.xy-vec2(rest.x<0.?-.070:.082,.154))*vec2(57.,68.);
-            float pupil=smoothstep(.35,.47,length(lens));
-            float glint=1.-smoothstep(.06,.17,length(lens-vec2(-.18,.18)));
-            float iris=eye*pupil;
-            float face=smoothstep(.76,.87,rest.z);
-            float stripe=sin(rest.x*237.+cos(rest.y*19.)*2.+hair*.25);
-            diffuseColor.rgb*=1.+face*(hair-.45)*.92;
-            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.37,.071)*diffuseColor.g*2.7*pupil,eye);
-            float nose=smoothstep(.932,.946,rest.z)*(1.-smoothstep(.0,.052,abs(rest.y-.049)));
-            float cheek=face*(1.-smoothstep(.085,.145,rest.y));
-            diffuseColor.rgb+=face*vec3(.016,.016,.018)*hair*(1.+stripe*.25)*(1.-eye);
-            diffuseColor.rgb+=vec3(.018,.016,.018)*cheek*hair;
-            diffuseColor.rgb*=1.-nose*.77;
-
-          `).replace("#include <opaque_fragment>",`
-            float grazing=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-            outgoingLight+=vec3(.116,.144,.19)*grazing+vec3(.31,.091,.006)*iris+vec3(1.7)*glint*face;
-            #include <opaque_fragment>
-          `);
-        };
-      });
+      cat.traverse(node=>{ if(node.isSkinnedMesh) coat(node,texture); });
       // Tapered lines follow the muzzle joint in both clips.
       const whiskers=[];
       for(const sign of [-1,1]) for(let i=0;i<9;i++) {
-        const y=-.13+.004*i;
+        const y=-.15+.004*i;
         const arc=new T.QuadraticBezierCurve3(
           new T.Vector3(sign*(.034+.003*(i%3)),y,.199),
-          new T.Vector3(sign*.112,y-.002,.265),
-          new T.Vector3(sign*(.14+.025*Math.sin(i*1.52)),y+.008*i-.063,.262-.004*i));
+          new T.Vector3(sign*.112,y+.014,.274),
+          new T.Vector3(sign*(.169+.031*Math.sin(i*1.52)),y+.012*i-.07,.262-.004*i));
         const points=arc.getPoints(8);
         for(let j=1;j<points.length;j++) whiskers.push(points[j-1],points[j]);
       }
+      whiskerMaterial=new T.LineBasicMaterial({color:0xc2bed8,transparent:true,opacity:.16,depthWrite:false});
       cat.getObjectByName("Head").add(new T.LineSegments(
         new T.BufferGeometry().setFromPoints(whiskers),
-        new T.LineBasicMaterial({color:0xc2bed8,transparent:true,opacity:.32,depthWrite:false})
+        whiskerMaterial
       ));
       mixer=new T.AnimationMixer(cat);
       walk=mixer.clipAction(T.AnimationClip.findByName(gltf.animations,"WalkOut")).play();
@@ -422,6 +358,8 @@ export function createStudio(app) {
         const bone=cat.getObjectByName(name);
         feet.push({bone,spot,bind:bone.position.clone(),plant:new T.Vector3()});
       }
+      stridePose=makeStride(cat,feet,mixer,walk,gallop);
+      resetPose=true;
       root.dataset.panther="ready";
       measure();followScroll();
     }).catch(error=>{

@@ -1,6 +1,6 @@
 import { weightSeries, renderWeightTrends } from "./charts.js?v=homey-3";
 import { achievementStats, awards, awardDetails, renderAchievements, renderAchievementTeaser } from "./achievements.js?v=homey-5";
-import { mountCinema, syncStudio } from "./cinema.js?v=stride-4";
+import { mountCinema, syncStudio } from "./cinema.js?v=pelt-1";
 import { days } from "./plan.js";
 import { dateKey, scheduledDay, nextTraining, displayDate, weekDates } from "./calendar.js";
 import { coreExercises } from "./core.js";
