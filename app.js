@@ -1,6 +1,6 @@
 import { weightSeries, renderWeightTrends } from "./charts.js?v=homey-3";
 import { achievementStats, awards, awardDetails, renderAchievements, renderAchievementTeaser } from "./achievements.js?v=homey-5";
-import { inset, requestFrame } from "./route.js?v=coast-1";
+import { inset, requestFrame } from "./route.js?v=coast-2";
 
 import { days } from "./plan.js";
 import { dateKey, scheduledDay, nextTraining, displayDate, weekDates } from "./calendar.js";

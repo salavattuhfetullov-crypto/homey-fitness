@@ -74,6 +74,12 @@ canvas.addEventListener("webglcontextrestored",()=>{loading=false;load()});
 window.addEventListener("resize",requestFrame,{passive:true});
 document.addEventListener("visibilitychange",requestFrame);
 new ResizeObserver(requestFrame).observe(document.querySelector("#app"));
-if(window.Motion?.scroll)window.Motion.scroll(requestFrame,{trackContentSize:true});
 window.addEventListener("scroll",requestFrame,{passive:true});
+function bindMotion(){
+  if(window.Motion?.scroll){
+    window.Motion.scroll(requestFrame,{trackContentSize:true});
+  }
+}
+if(window.Motion)bindMotion();
+else document.querySelector('script[src*="motion-"]').addEventListener("load",bindMotion,{once:true});
 requestFrame();load();
