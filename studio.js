@@ -1,5 +1,5 @@
 import * as T from "./assets/vendor/three/three.module.min.js";
-import { createWorld } from "./studio-world.js?v=stride-3";
+import { createWorld } from "./studio-world.js?v=stride-4";
 
 const clamp = (n) => Math.min(1, Math.max(0, n));
 const ease = (n) => n * n * (3 - 2 * n);
@@ -309,14 +309,14 @@ export function createStudio(app) {
       const opacity=animate?1-ramp(t,.014,.099):1;
       nodes[0].style.opacity=opacity;
       nodes[0].style.pointerEvents=opacity<.12?"none":"";
-      trail.style.opacity=Number(animate)*ramp(t,.001,.031)*(1-ramp(t,.21,.32));
+      trail.style.opacity=Number(animate)*ramp(t,.001,.014)*(1-ramp(t,.087,.164));
       if(t<.32) {
         pad.set(0,.024,-.65).project(camera);
         const y=logoY-window.scrollY;
         const x1=logoX-14, y1=y+14;
-        const x2=(pad.x+1)*width/2, y2=(1-pad.y)*height/2;
+        const x2=(pad.x+1)*width/2, y2=Math.max(height*.94,(1-pad.y)*height/2);
         trail.firstElementChild.setAttribute("d","M"+logoX+" "+y+" L"+x1+" "+y1+
-          " Q"+(x1-24)+" "+(y1+36)+" "+x2+" "+y2);
+          " C"+(x1-38)+" "+(y1+56)+" "+(-width*.08)+" "+(height*.82)+" "+x2+" "+y2);
       }
       awards.forEach((card,i)=>{
         const glow=animate?Math.exp(-(((progress-.17-i*.333)/.165)**2)):0;
@@ -348,7 +348,7 @@ export function createStudio(app) {
   function getPanther() {
     if(load || assetError || !routeIsOpen()) return;
     load=import("./assets/vendor/three/loaders/GLTFLoader.js").then(async ({GLTFLoader})=>{
-      const gltf=await new GLTFLoader().loadAsync("./assets/studio-leopard.glb?v=stride-3");
+      const gltf=await new GLTFLoader().loadAsync("./assets/studio-leopard.glb?v=stride-4");
       cat=gltf.scene;
       cat.traverse(node=>{
         if(!node.isSkinnedMesh) return;
