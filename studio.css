@@ -233,8 +233,7 @@ html[data-motion="on"] .set-button[aria-pressed="true"] .icon {
   color:#fff; font-size:13px; font-weight:650; border:1px solid #ffffff5e;
   white-space:nowrap; border-radius:24px; background:#0b0c12e6;
 }
-.brand-trail { width:1px; height:3px; transform-origin:0 50%; position:absolute;
-  background:linear-gradient(90deg,#ff477a,transparent 39%,#ff215c); }
+.brand-trail { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 html[data-webgl="ready"] .training-poster, .training-poster {
   background:transparent; border:none; box-shadow:none; isolation:isolate;
 }

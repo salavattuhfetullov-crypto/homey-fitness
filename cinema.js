@@ -9,7 +9,7 @@ export function syncStudio(app, state) {
   requestedScene = state;
   if (!studio) {
     studio = new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      .then(() => import("./studio.js?v=stride-2"))
+      .then(() => import("./studio.js?v=stride-3"))
       .then(({ createStudio }) => createStudio(app))
       .catch(() => {
         document.documentElement.dataset.webgl = "fallback";

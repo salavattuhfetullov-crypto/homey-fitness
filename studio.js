@@ -1,5 +1,5 @@
 import * as T from "./assets/vendor/three/three.module.min.js";
-import { createWorld } from "./studio-world.js?v=stride-2";
+import { createWorld } from "./studio-world.js?v=stride-3";
 
 const clamp = (n) => Math.min(1, Math.max(0, n));
 const ease = (n) => n * n * (3 - 2 * n);
@@ -164,8 +164,10 @@ export function createStudio(app) {
   const locate=markers(host,world,camera);
   const feet=[];
   const from=new T.Vector3(), pad=new T.Vector3(), corrected=new T.Vector3();
-  const trail=document.createElement("div");
-  trail.className="brand-trail";
+  const trail=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  trail.innerHTML='<path fill="none" stroke="#ff2561" stroke-width="2.6" stroke-linecap="round"/>';
+  trail.setAttribute("class","brand-trail");
+  let logoX=0,logoY=0;
   host.append(trail);
   let speed=0, loop=0, intro=0;
   let passages=[], awards=[], finish=0, earned=[];
@@ -203,8 +205,8 @@ export function createStudio(app) {
       awardHeight=grid.offsetHeight;
     }
     const logo=document.querySelector(".brand-mark").getBoundingClientRect();
-    trail.style.left=logo.left+logo.width*.5+"px";
-    trail.style.top=top+logo.top+logo.height*.5+"px";
+    logoX=logo.left+logo.width*.5;
+    logoY=top+logo.top+logo.height*.5;
   }
 
   function followScroll(y=window.scrollY) {
@@ -308,11 +310,13 @@ export function createStudio(app) {
       nodes[0].style.opacity=opacity;
       nodes[0].style.pointerEvents=opacity<.12?"none":"";
       trail.style.opacity=Number(animate)*ramp(t,.001,.031)*(1-ramp(t,.21,.32));
-      if(t<.55) {
+      if(t<.32) {
         pad.set(0,.024,-.65).project(camera);
-        const vx=(pad.x+1)*width/2-parseFloat(trail.style.left);
-        const vy=(1-pad.y)*height/2-parseFloat(trail.style.top)+window.scrollY;
-        trail.style.transform="translateY("+(-window.scrollY)+"px) rotate("+Math.atan2(vy,vx)+"rad) scaleX("+Math.hypot(vx,vy)+")";
+        const y=logoY-window.scrollY;
+        const x1=logoX-14, y1=y+14;
+        const x2=(pad.x+1)*width/2, y2=(1-pad.y)*height/2;
+        trail.firstElementChild.setAttribute("d","M"+logoX+" "+y+" L"+x1+" "+y1+
+          " Q"+(x1-24)+" "+(y1+36)+" "+x2+" "+y2);
       }
       awards.forEach((card,i)=>{
         const glow=animate?Math.exp(-(((progress-.17-i*.333)/.165)**2)):0;
@@ -344,7 +348,7 @@ export function createStudio(app) {
   function getPanther() {
     if(load || assetError || !routeIsOpen()) return;
     load=import("./assets/vendor/three/loaders/GLTFLoader.js").then(async ({GLTFLoader})=>{
-      const gltf=await new GLTFLoader().loadAsync("./assets/studio-leopard.glb?v=stride-2");
+      const gltf=await new GLTFLoader().loadAsync("./assets/studio-leopard.glb?v=stride-3");
       cat=gltf.scene;
       cat.traverse(node=>{
         if(!node.isSkinnedMesh) return;
