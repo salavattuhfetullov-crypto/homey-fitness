@@ -1,6 +1,6 @@
 import { weightSeries, renderWeightTrends } from "./charts.js?v=homey-3";
 import { achievementStats, awards, awardDetails, renderAchievements, renderAchievementTeaser } from "./achievements.js?v=homey-5";
-import { mountCinema, syncStudio } from "./cinema.js?v=stride-1";
+import { mountCinema, syncStudio } from "./cinema.js?v=stride-2";
 import { days } from "./plan.js";
 import { dateKey, scheduledDay, nextTraining, displayDate, weekDates } from "./calendar.js";
 import { coreExercises } from "./core.js";
@@ -735,6 +735,26 @@ $(".skip-link").addEventListener("click", (event) => {
   event.preventDefault();
   app.focus();
 });
+// Keep the initial deep link in place through font loading or a switch
+// to the compact fallback. Stop correcting as soon as the reader moves.
+function alignInitialLink() {
+  const id = location.hash.slice(1);
+  if (!sections.includes(id) || id === "overview") return;
+  const controller = new AbortController();
+  const observer = new ResizeObserver(() => {
+    if (location.hash === "#" + id) showSection(id, false);
+    else stop();
+  });
+  const stop = () => {
+    observer.disconnect();
+    controller.abort();
+  };
+  observer.observe(app);
+  for (const type of ["wheel","touchstart","pointerdown","keydown","hashchange"]) {
+    window.addEventListener(type,stop,{passive:true,signal:controller.signal});
+  }
+  setTimeout(stop, 8000);
+}
 window.addEventListener("hashchange", navigateToRoute);
 window.addEventListener("scroll", trackNavigation, { passive: true });
 
@@ -773,4 +793,5 @@ document.addEventListener("visibilitychange", () => {
 });
 setInterval(paintTimer, 250);
 render();
+alignInitialLink();
 refreshDate();

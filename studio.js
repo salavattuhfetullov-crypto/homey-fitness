@@ -1,5 +1,5 @@
 import * as T from "./assets/vendor/three/three.module.min.js";
-import { createWorld } from "./studio-world.js?v=stride-1";
+import { createWorld } from "./studio-world.js?v=stride-2";
 
 const clamp = (n) => Math.min(1, Math.max(0, n));
 const ease = (n) => n * n * (3 - 2 * n);
@@ -344,7 +344,7 @@ export function createStudio(app) {
   function getPanther() {
     if(load || assetError || !routeIsOpen()) return;
     load=import("./assets/vendor/three/loaders/GLTFLoader.js").then(async ({GLTFLoader})=>{
-      const gltf=await new GLTFLoader().loadAsync("./assets/studio-leopard.glb?v=stride-1");
+      const gltf=await new GLTFLoader().loadAsync("./assets/studio-leopard.glb?v=stride-2");
       cat=gltf.scene;
       cat.traverse(node=>{
         if(!node.isSkinnedMesh) return;
@@ -358,7 +358,7 @@ export function createStudio(app) {
         m.normalScale?.set(.61,.61);
         m.onBeforeCompile=shader=>{
           shader.vertexShader="varying vec3 rest;\n"+shader.vertexShader.replace("#include <begin_vertex>",
-            "#include <begin_vertex>\nrest=position;");
+            "#include <begin_vertex>\nrest=position; transformed.y-=smoothstep(.24,.41,position.y)*(1.-smoothstep(.46,.64,position.z))*.085;");
           shader.fragmentShader="varying vec3 rest;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
             #include <map_fragment>
             vec2 grid=(rest.zy+rest.xx*.37)*14.;
@@ -382,7 +382,7 @@ export function createStudio(app) {
             diffuseColor.rgb+=face*vec3(.016,.016,.018)*hair*(1.+stripe*.25)*(1.-eye);
             diffuseColor.rgb+=vec3(.018,.016,.018)*cheek*hair;
             diffuseColor.rgb*=1.-nose*.77;
-            
+
           `).replace("#include <opaque_fragment>",`
             float grazing=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
             outgoingLight+=vec3(.116,.144,.19)*grazing+vec3(.31,.091,.006)*iris+vec3(1.7)*glint*face;

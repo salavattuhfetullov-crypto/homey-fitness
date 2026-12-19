@@ -9,7 +9,7 @@ export function syncStudio(app, state) {
   requestedScene = state;
   if (!studio) {
     studio = new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      .then(() => import("./studio.js?v=stride-1"))
+      .then(() => import("./studio.js?v=stride-2"))
       .then(({ createStudio }) => createStudio(app))
       .catch(() => {
         document.documentElement.dataset.webgl = "fallback";
@@ -129,7 +129,7 @@ export function mountCinema(app, enabled, entering) {
   }
 
   const hero = app.querySelector(".training-poster");
-  const words = hero ? [] : titleWords(app.querySelector("h1"));
+  const words = hero || app.querySelector('.exercise-list') ? [] : titleWords(app.querySelector("h1"));
   if (words.length) {
     play(words, {
       transform: ["translateY(108%)", "translateY(0)"],
@@ -143,8 +143,8 @@ export function mountCinema(app, enabled, entering) {
     const order = Number(element.style.getPropertyValue("--reveal-order")) || 0;
     play(element, {
       translate: ["0 12px", "0 0px"],
-      opacity: [.42, 1],
-    }, { duration: .56, delay: Math.min(order, 2) * .065, ease: settle });
+      opacity: [.91, 1],
+    }, { duration: .32, delay: Math.min(order, 2) * .065, ease: settle });
   }, { amount: .15 }));
 
   if (hero) {

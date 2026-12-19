@@ -169,12 +169,8 @@ body[data-route="overview"] #app { display: block; }
 }
 .journey-passage { height: 1.4rem; pointer-events: none; }
 .journey-exit { height: .4rem; pointer-events: none; }
-html[data-motion="on"]:not([data-webgl="fallback"]):not([data-panther="fallback"]) .journey-passage {
-  height: clamp(9.6rem, 34svh, 21rem);
-}
-html[data-motion="on"]:not([data-webgl="fallback"]):not([data-panther="fallback"]) .journey-launch {
-  height: clamp(12rem, 39svh, 31rem);
-}
+
+
 html[data-motion="on"][data-panther="ready"] .journey-exit { height: 12svh; }
 html[data-motion="off"] .studio-view { opacity: .68; }
 
@@ -219,7 +215,7 @@ html[data-motion="on"] .set-button[aria-pressed="true"] .icon {
   .journey-plan .day-card { min-height: 4.65rem; }
   .journey-stop :is(.page-intro, .journal-nav) { margin-block-start: 0; }
   .journey-stop #award-grid { margin-block-end: 0; }
-  html[data-motion="on"][data-panther="ready"][data-webgl="ready"] .journey-stop:not(#overview) {
+  html[data-motion="on"]:not([data-webgl="fallback"]):not([data-panther="fallback"]) .journey-stop:not(#overview) {
     margin-inline-end: min(12vw, 3.25rem);
   }
 }
@@ -262,9 +258,9 @@ html[data-webgl="ready"] .training-poster, .training-poster {
 .scroll-hint .icon { width:16px; }
 .site-footer { padding-bottom:max(env(safe-area-inset-bottom),24px); }
 .site-footer a { color:#bcc2cb; }
-html[data-motion="on"][data-webgl="ready"]:not([data-panther="fallback"]) .journey-passage { height:104svh; }
-html[data-motion="on"][data-webgl="ready"]:not([data-panther="fallback"]) .journey-launch { height:115svh; }
-html[data-motion="on"][data-panther="ready"][data-webgl="ready"] .journey-exit { height:97svh; }
+html[data-motion="on"]:not([data-webgl="fallback"]):not([data-panther="fallback"]) .journey-passage { height:104svh; }
+html[data-motion="on"]:not([data-webgl="fallback"]):not([data-panther="fallback"]) .journey-launch { height:115svh; }
+html[data-motion="on"]:not([data-webgl="fallback"]):not([data-panther="fallback"]) .journey-exit { height:97svh; }
 .award-card { box-shadow:inset 0 2px 0 rgb(255 191 214 / var(--case-light,0)); }
 .award-art { filter:brightness(calc(.86 + .38 * var(--case-light,0))); }
 .timer-dock { bottom:max(14px,env(safe-area-inset-bottom)); }
