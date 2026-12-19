@@ -1,7 +1,7 @@
 import { weightSeries, renderWeightTrends } from "./charts.js?v=homey-3";
 import { achievementStats, awards, awardDetails, renderAchievements, renderAchievementTeaser } from "./achievements.js?v=homey-5";
-import { mountCinema, finishSession } from "./cinema.js?v=coupe-1";
-import { movement } from "./poses.js";
+import { inset, requestFrame } from "./route.js?v=coast-1";
+
 import { days } from "./plan.js";
 import { dateKey, scheduledDay, nextTraining, displayDate, weekDates } from "./calendar.js";
 import { coreExercises } from "./core.js";
@@ -153,10 +153,6 @@ function renderToday() {
   const next = nextTraining(today);
   const label = !session ? "К плану тренировок" : done ? "Открыть дневник" : progress.done ? "Продолжить" : "Начать тренировку";
   return `<section class="training-poster" aria-labelledby="today-title" data-motion-root>
-      <div class="poster-art" aria-hidden="true">
-        <picture><source media="(max-width: 700px)" srcset="assets/m4-front.webp"><img src="assets/m4-side.webp" alt="" fetchpriority="high"></picture>
-      </div>
-      <i class="light-cut" aria-hidden="true"></i>
       <div class="poster-copy">
         <time datetime="${today}" class="poster-label">${icon("calendar")} ${displayDate(today,{weekday:"long", day:"numeric",month:"long"}).replace(/^./, c=>c.toUpperCase())}</time>
         <h1 id="today-title">${session ? session.title : "День отдыха"}</h1>
@@ -166,9 +162,9 @@ function renderToday() {
     </section>`;
 }
 
-function renderWeek() {
-  return `<section class="week-panel" aria-labelledby="week-title" data-reveal>
-      <div class="week-heading"><h2 id="week-title">Твоя неделя</h2><span>${icon("calendar")} ${displayDate(today,{month:"long",year:"numeric"}).replace(" г.", "")}</span></div>
+function renderWeek(id="plan") {
+  return `<section class="week-panel" aria-labelledby="week-title-${id}" data-reveal>
+      <div class="week-heading"><h2 id="week-title-${id}">Твоя неделя</h2><span>${icon("calendar")} ${displayDate(today,{month:"long",year:"numeric"}).replace(" г.", "")}</span></div>
       ${weekStrip()}
     </section>`;
 }
@@ -185,7 +181,7 @@ function renderPlan() {
         const progress = counts(day);
         const status = `${exerciseCount(day)} · ${progress.total} подходов`;
         const progressRing = progress.done ? ` data-progress style="--day-progress:${100 * progress.done / progress.total}%"` : "";
-        return `<a href="${urlFor(day)}" class="day-card day-${day.code}" data-reveal style="--reveal-order:${index}">
+        return `<a href="${urlFor(day)}" class="day-card day-${day.code}" aria-expanded="false" data-reveal style="--reveal-order:${index}">
           <span class="day-code" aria-label="День ${day.code}">${day.code}</span>
           <div class="day-copy"><small>${day.weekday} · ${status}</small><h3>${day.title}</h3>${progress.done ? `<p class="day-state">${progress.complete ? "Тренировка выполнена" : `Отмечено ${progress.done} из ${progress.total}`}</p>` : ""}</div>
           <span class="day-open" aria-hidden="true"${progressRing}>${icon(progress.complete ? "check" : "play")}</span>
@@ -206,15 +202,15 @@ function nextRoom(id, title) {
 
 function renderJourney() {
   return `
-    <div id="overview" class="journey-stop" data-room="overview" tabindex="-1">${renderToday()}${renderWeek()}</div>
+    <div id="overview" class="journey-stop" data-room="overview" tabindex="-1">${renderToday()}<a href="#plan" class="go-down" aria-label="К плану тренировок">${icon("chevron")}</a></div>
     <section id="plan" class="journey-stop journey-plan" data-room="plan" aria-labelledby="plan-title" tabindex="-1">
       ${renderPlan()}
-      <div class="journey-week">${renderAchievementTeaser(achievementSummary(), icon)}</div>${nextRoom("core","Кор")}
+      ${renderWeek()}<div class="journey-week">${renderAchievementTeaser(achievementSummary(), icon)}</div>${nextRoom("core","Кор")}
     </section>
     <section id="core" class="journey-stop" data-room="core" aria-label="Упражнения на кор" tabindex="-1">${renderCore()}${nextRoom("progress","Дневник")}</section>
     <section id="progress" class="journey-stop" data-room="progress" aria-label="Дневник" tabindex="-1">${renderProgress()}</section>
     <section id="achievements" class="journey-stop" data-room="achievements" aria-label="Достижения" tabindex="-1">
-      ${journalNav("achievements")}${renderAchievements(achievementSummary(), icon)}${nextRoom("overview","К обзору")}
+      ${journalNav("achievements")}${renderWeek("awards")}${renderAchievements(achievementSummary(), icon)}${nextRoom("overview","К обзору")}
     </section>`;
 }
 
@@ -302,10 +298,9 @@ function replaceProgress(container, html) {
 }
 
 function renderWorkout(day) {
-  return `<a class="plan-back" href="#plan">${icon("right")} План тренировок</a><nav class="subnav" aria-label="Дни тренировок">${days.map((option) => `
-    <a class="day-tab" href="${urlFor(option)}"${option.id === day.id ? ' aria-current="page"' : ""}><b>${option.code}</b><span>${option.shortTitle}</span></a>`).join("")}</nav>
+  return `<div class="drawer-head"><strong>${day.code} · ${day.title}</strong><button class="close-day" data-collapse type="button" aria-label="Закрыть тренировку">${icon("close")}</button></div>
   <section class="workout-hero day-${day.code}" data-motion-root>
-    <div class="workout-heading"><span class="eyebrow">${day.weekday} · ${exerciseCount(day)}</span><h1>${day.title}</h1><p class="heading-description">${day.description}</p></div>
+    <div class="workout-heading"><p class="heading-description">${day.description}</p></div>
     <div class="workout-stamp" aria-hidden="true">${day.code}</div>
   </section>
   <section class="workout-status" id="session-progress" aria-label="Прогресс тренировки">${sessionProgress(day)}</section>
@@ -346,7 +341,7 @@ function renderCore() {
   <div class="core-grid">${coreExercises.map((exercise, i) => {
     const marked = Boolean(entryFor().core[exercise.key]);
     return `<article class="core-card" data-reveal style="--reveal-order:${i}">
-      ${movement(exercise.key)}<div class="core-text"><span class="core-number">0${i + 1}</span>
+      <div class="core-text"><span class="core-number">0${i + 1}</span>
       <span class="core-dose">${exercise.dose}</span>
       <h2>${exercise.name}</h2>
       <ul>${exercise.cues.map((cue) => `<li>${cue}</li>`).join("")}</ul>
@@ -411,35 +406,12 @@ function renderProgress() {
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motionActive = () => !reducedMotion.matches;
-const motionObserver = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
-  for (const entry of entries) entry.target.classList.toggle("is-offscreen", !entry.isIntersecting);
-}, { threshold: 0 }) : null;
-
-function observeMotionRoots() {
-  motionObserver?.disconnect();
-  app.querySelectorAll("[data-motion-root]").forEach((node) => {
-    const bounds = node.getBoundingClientRect();
-    const visible = bounds.bottom > 0 && bounds.top < innerHeight && bounds.right > 0 && bounds.left < innerWidth;
-    node.classList.toggle("is-offscreen", !visible);
-    motionObserver?.observe(node);
-  });
-  document.documentElement.dataset.pageHidden = String(document.hidden);
+function syncMotion(){
+  document.documentElement.dataset.motion=motionActive()?"on":"off";
+  requestFrame();
 }
-let cleanCinema = () => {};
-function syncMotion(entering = false) {
-  const enabled = motionActive();
-  document.documentElement.dataset.motion = enabled ? "on" : "off";
-  cleanCinema();
-  if (!enabled) {
-    app.getAnimations?.({ subtree: true }).forEach((animation) => animation.cancel());
-  }
-  observeMotionRoots();
-  cleanCinema = mountCinema(app, enabled, entering === true);
-
-}
-
-reducedMotion.addEventListener?.("change", syncMotion);
-
+reducedMotion.addEventListener("change",syncMotion);
+let returnPoint=null;
 let activeDay = null;
 let timerFocusRequested = false;
 const sections = ["overview", "plan", "core", "progress", "achievements"];
@@ -463,66 +435,105 @@ function setNavigation(section) {
 }
 
 function trackNavigation() {
-  if (activeDay || navFrame) return;
+  if (navFrame) return;
   navFrame = requestAnimationFrame(() => {
     navFrame = 0;
-    if (activeDay) return;
-    const line = Math.min(196, innerHeight * .3);
+    const line = inset()+42;
     const visible = sections.findLast((id) => document.getElementById(id)?.getBoundingClientRect().top <= line);
-    setNavigation(visible ?? "overview");
+    const section=visible ?? "overview";
+    setNavigation(section);
+    const hash=section==="plan" && activeDay ? urlFor(activeDay) : "#"+section;
+    if(location.hash!==hash)history.replaceState(null,"",hash);
   });
 }
 
-function showSection(id, focus) {
-  requestAnimationFrame(() => {
-    if (location.hash !== `#${id}`) return;
-    const target = document.getElementById(id);
-    if (!target) return;
-    if (focus) target.focus({ preventScroll: true });
-    const top = id === "overview" ? 0 : target.getBoundingClientRect().top + window.scrollY - 12;
-    window.scrollTo({ top, behavior: "instant" });
-    trackNavigation();
-  });
+function goTo(el,focus=true){
+  if(!el)return;
+  const top=el.id==="overview"?0:scrollY+el.getBoundingClientRect().top-inset();
+  window.scrollTo({top,behavior:"instant"});
+  if(focus)el.focus({preventScroll:true});
+  trackNavigation();requestFrame();
 }
-
-function render(navigate = false) {
-  const hash = location.hash;
-  const section = hash.slice(1);
-  activeDay = days.find((day) => urlFor(day) === hash) ?? null;
-  const view = activeDay ? "workout" : "overview";
-  document.body.dataset.route = view;
-  setNavigation(activeDay ? "workout" : sections.includes(section) ? section : "overview");
-  const todayLabel = $("#today-label");
-  todayLabel.textContent = displayDate(today, { weekday: "short", day: "numeric", month: "long" });
-  todayLabel.dateTime = today;
-  document.title = "Хоуми Фитнес — Тренировки";
-  app.innerHTML = activeDay ? renderWorkout(activeDay) : renderJourney();
-  syncMotion(navigate && Boolean(activeDay));
-  updateRail();
-  paintTimer();
-  if (!activeDay && sections.includes(section)) {
-    if (navigate || section !== "overview") showSection(section, navigate);
-  } else if (navigate) {
-    window.scrollTo({ top: 0, behavior: "instant" });
-    app.focus({ preventScroll: true });
-  }
-  if (timerFocusRequested) {
-    timerFocusRequested = false;
-    requestAnimationFrame(focusTimer);
+function updateSections(){
+  const previous = new Set([...app.querySelectorAll("[data-log-date][open]")].map(e=>e.dataset.logDate));
+  $("#overview .training-poster").outerHTML=renderToday();
+  $("#progress").innerHTML=renderProgress();
+  for(const entry of app.querySelectorAll("[data-log-date]"))entry.open=previous.has(entry.dataset.logDate);
+  $("#achievements").innerHTML=journalNav("achievements")+renderWeek("awards")+renderAchievements(achievementSummary(),icon)+nextRoom("overview","К обзору");
+  $("#plan .week-panel").outerHTML=renderWeek();
+  $(".journey-week").innerHTML=renderAchievementTeaser(achievementSummary(),icon);
+  requestFrame();
+}
+function collapse(restore){
+  const pos=returnPoint;
+  const old=activeDay;
+  activeDay=null;returnPoint=null;
+  document.body.dataset.route="overview";
+  $("#day-drawer")?.remove();
+  $(".overview-details").outerHTML=renderPlan();
+  updateSections();
+  if(restore){
+    if(pos!=null){
+      window.scrollTo({top:pos,behavior:"instant"});
+      app.querySelector('.day-card[href="'+urlFor(old)+'"]')?.focus({preventScroll:true});
+    }else goTo($("#plan"));
+    requestFrame();trackNavigation();
   }
 }
-
-function navigateToRoute() {
-  const hash = location.hash;
-  if (hash === "#app") return;
-  const section = hash.slice(1);
-  if (!activeDay && sections.includes(section)) {
-    showSection(section, true);
-    return;
+function expand(day){
+  if(!activeDay){
+    const r=$("#plan").getBoundingClientRect();
+    returnPoint=r.top<innerHeight && r.bottom>inset() && scrollY>0 ? scrollY : null;
+  }else if(activeDay.id!==day.id)collapse(false);
+  activeDay=day;
+  const link=app.querySelector('.day-card[href="'+urlFor(day)+'"]');
+  let drawer=$("#day-drawer");
+  if(!drawer){
+    drawer=document.createElement("section");drawer.id="day-drawer";drawer.tabIndex=-1;
+    drawer.innerHTML=renderWorkout(day);
+    link.after(drawer);
+    link.setAttribute("aria-expanded","true");
   }
-  render(true);
+  document.body.dataset.route="workout";
+  paintTimer();setNavigation("plan");
+  goTo(drawer);
+  if(timerFocusRequested){timerFocusRequested=false;requestAnimationFrame(focusTimer)}
 }
-
+function navigateToRoute(){
+  const hash=location.hash||"#overview";
+  const day=days.find(d=>urlFor(d)===hash);
+  if(day){expand(day);return}
+  const id=hash.slice(1);
+  if(!sections.includes(id))return;
+  if(activeDay)collapse(false);
+  goTo(document.getElementById(id));
+}
+function render(navigate=false){
+  const y=scrollY;
+  activeDay=null;returnPoint=null;
+  document.body.dataset.route="overview";
+  $("#today-label").textContent=displayDate(today);
+  app.innerHTML=renderJourney();
+  syncMotion();updateRail();paintTimer();
+  if(navigate)navigateToRoute();
+  else {
+    const day=days.find(d=>urlFor(d)===location.hash);
+    if(day)expand(day);
+    window.scrollTo({top:y,behavior:"instant"});
+  }
+}
+document.addEventListener("click",event=>{
+  if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return;
+  const link=event.target.closest('a[href^="#"]');
+  if(event.target.closest("[data-collapse]") || link?.matches(".day-card[aria-expanded=true]")){
+    event.preventDefault();
+    history.replaceState(null,"","#plan");collapse(true);return;
+  }
+  if(!link||link.hash==="#app")return;
+  event.preventDefault();
+  if(location.hash!==link.hash)history.pushState(null,"",link.hash);
+  navigateToRoute();
+});
 const remaining = () => timer.deadline === null
   ? timer.paused ?? timer.seconds
   : Math.max(0, Math.ceil((timer.deadline - Date.now()) / 1000));
@@ -628,10 +639,10 @@ app.addEventListener("click", (event) => {
       completion.innerHTML = completionBanner(activeDay, award);
       const shift = button.getBoundingClientRect().top - y;
       if (shift) window.scrollBy({top:shift,behavior:"instant"});
-      if (saved && finished) finishSession(activeDay, counts(activeDay).total);
+
       if (saved && finished) $("#announcement").textContent = award ? `Открыта награда «${award.name}».` : "Тренировка завершена.";
     }
-    updateRail();
+    updateRail();updateSections();
   } else if (button.dataset.core) {
     const key = button.dataset.core;
     let marked;
@@ -687,6 +698,7 @@ app.addEventListener("change", (event) => {
     record.weight = weight;
     entry.records[exerciseKey(activeDay, exercise)] = record;
   });
+  updateSections();
   input.value = weight === null ? "" : numericText.format(weight);
 });
 
@@ -734,10 +746,10 @@ $(".skip-link").addEventListener("click", (event) => {
 // to the compact fallback. Stop correcting as soon as the reader moves.
 function alignInitialLink() {
   const id = location.hash.slice(1);
-  if (!sections.includes(id) || id === "overview") return;
+  if (!id || id === "overview") return;
   const controller = new AbortController();
   const observer = new ResizeObserver(() => {
-    if (location.hash === "#" + id) showSection(id, false);
+    if (location.hash === "#" + id) goTo(activeDay ? $("#day-drawer") : document.getElementById(id),false);
     else stop();
   });
   const stop = () => {
@@ -787,6 +799,7 @@ document.addEventListener("visibilitychange", () => {
   paintTimer();
 });
 setInterval(paintTimer, 250);
-render();
+history.scrollRestoration="manual";
+render(true);
 alignInitialLink();
 refreshDate();

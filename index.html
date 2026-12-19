@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Хоуми Фитнес">
   <meta name="application-name" content="Хоуми Фитнес">
-  <link rel="manifest" href="manifest.webmanifest?v=coupe-1">
+  <link rel="manifest" href="manifest.webmanifest?v=coast-1">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=homey-3">
   <meta name="description" content="Хоуми Фитнес — план тренировок, дневник рабочих весов, серия и награды за занятия.">
   <title>Хоуми Фитнес — Тренировки</title>
@@ -18,10 +18,12 @@
 
   <link rel="stylesheet" href="training.css?v=cinema-1">
   <link rel="stylesheet" href="achievements.css?v=cinema-1">
-  <link rel="stylesheet" href="cinema.css?v=coupe-1">
+  <link rel="stylesheet" href="cinema.css?v=coast-1">
 
+  <link rel="stylesheet" href="route.css?v=coast-1">
+  <link rel="preload" href="assets/drive-0.webp" as="image" fetchpriority="high">
   <script defer src="assets/motion-15.0.3.js"></script>
-  <script type="module" src="app.js?v=coupe-1"></script>
+  <script type="module" src="app.js?v=coast-1"></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="sr-only" aria-hidden="true" width="0" height="0">
@@ -44,6 +46,7 @@
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   </svg>
   <a class="skip-link" href="#app">К содержанию</a>
+  <div class="coast" aria-hidden="true"><div class="frame-height"></div><div class="still"></div><canvas></canvas></div>
   <div class="layout">
     <header class="site-header">
       <div class="header-inner">
