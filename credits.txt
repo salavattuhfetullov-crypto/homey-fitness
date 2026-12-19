@@ -1,3 +1,10 @@
+Хоуми Фитнес
+Студийные ракурсы созданы с OpenAI по фотографиям владельца проекта.
+Проекционная геометрия и свет — Three.js, прокрутка — Motion (MIT).
+Inter — Rasmus Andersson (SIL Open Font License 1.1).
+Лицензии — assets/vendor/three/LICENSE, assets/motion-LICENSE.txt, assets/inter-OFL.txt.
+
+Архивная сцена, не загружается на главной странице.
 Хоуми Фитнес · Ночной зал
 Black Leopard by Mint. Geometry and texture maps, CC0.
 https://mint.gg/free-3d-models/black-leopard

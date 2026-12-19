@@ -1,6 +1,7 @@
 import { weightSeries, renderWeightTrends } from "./charts.js?v=homey-3";
 import { achievementStats, awards, awardDetails, renderAchievements, renderAchievementTeaser } from "./achievements.js?v=homey-5";
-import { mountCinema, syncStudio } from "./cinema.js?v=pelt-1";
+import { mountCinema, finishSession } from "./cinema.js?v=coupe-1";
+import { movement } from "./poses.js";
 import { days } from "./plan.js";
 import { dateKey, scheduledDay, nextTraining, displayDate, weekDates } from "./calendar.js";
 import { coreExercises } from "./core.js";
@@ -153,27 +154,22 @@ function renderToday() {
   const label = !session ? "К плану тренировок" : done ? "Открыть дневник" : progress.done ? "Продолжить" : "Начать тренировку";
   return `<section class="training-poster" aria-labelledby="today-title" data-motion-root>
       <div class="poster-art" aria-hidden="true">
-
-        <canvas class="scene-air" aria-hidden="true"></canvas>
-        <div class="scene-light"></div>
+        <picture><source media="(max-width: 700px)" srcset="assets/m4-front.webp"><img src="assets/m4-side.webp" alt="" fetchpriority="high"></picture>
       </div>
+      <i class="light-cut" aria-hidden="true"></i>
       <div class="poster-copy">
-        <span class="poster-label">${icon("calendar")} ${session ? `День ${session.code} · ${session.weekday}` : "Сегодня по плану"}</span>
-        <h1 id="today-title"><span>${session ? session.title : "День отдыха"}</span></h1>
-        <p>${done ? "Все подходы на сегодня записаны." : session ? session.summary : `Дальше «${suggested().title}» · ${displayDate(next.date)}.`}</p>
-        ${session ? `<span class="poster-meta">${icon("dumbbell")} ${exerciseCount(session)} · ${progress.total} подходов</span>` : ""}
-        <a class="button primary poster-start" href="${done ? "#progress" : session ? urlFor(session) : "#plan"}">${label}</a>
+        <time datetime="${today}" class="poster-label">${icon("calendar")} ${displayDate(today,{weekday:"long", day:"numeric",month:"long"}).replace(/^./, c=>c.toUpperCase())}</time>
+        <h1 id="today-title">${session ? session.title : "День отдыха"}</h1>
+        <p>${done ? "Все подходы на сегодня записаны." : session ? `День ${session.code} &nbsp;·&nbsp; ${exerciseCount(session)} &nbsp;·&nbsp; ${progress.total} подходов` : `Дальше «${suggested().title}» · ${displayDate(next.date)}`}</p>
+        <a class="button primary poster-start" href="${done ? "#progress" : session ? urlFor(session) : "#plan"}">${label} ${icon("right")}</a>
       </div>
     </section>`;
 }
 
 function renderWeek() {
-  const completed = completedThisWeek();
   return `<section class="week-panel" aria-labelledby="week-title" data-reveal>
-      <div class="week-heading"><h2 id="week-title">Твоя неделя</h2>${icon("calendar")}</div>
+      <div class="week-heading"><h2 id="week-title">Твоя неделя</h2><span>${icon("calendar")} ${displayDate(today,{month:"long",year:"numeric"}).replace(" г.", "")}</span></div>
       ${weekStrip()}
-      <div class="week-totals"><strong>${completed}<small>/${days.length}</small></strong><span>тренировок выполнено</span></div>
-      ${progressTrack(Math.min(completed, days.length), days.length)}
     </section>`;
 }
 
@@ -210,21 +206,16 @@ function nextRoom(id, title) {
 
 function renderJourney() {
   return `
-    <div id="overview" class="journey-stop" data-room="overview" tabindex="-1">${renderToday()}<div class="scroll-hint" aria-hidden="true">Листай вниз ${icon("chevron")}</div></div>
-    <div class="journey-passage journey-launch" aria-hidden="true"></div>
+    <div id="overview" class="journey-stop" data-room="overview" tabindex="-1">${renderToday()}${renderWeek()}</div>
     <section id="plan" class="journey-stop journey-plan" data-room="plan" aria-labelledby="plan-title" tabindex="-1">
       ${renderPlan()}
-      <div class="journey-week">${renderWeek()}${renderAchievementTeaser(achievementSummary(), icon)}</div>${nextRoom("core","Кор")}
+      <div class="journey-week">${renderAchievementTeaser(achievementSummary(), icon)}</div>${nextRoom("core","Кор")}
     </section>
-    <div class="journey-passage" aria-hidden="true"></div>
     <section id="core" class="journey-stop" data-room="core" aria-label="Упражнения на кор" tabindex="-1">${renderCore()}${nextRoom("progress","Дневник")}</section>
-    <div class="journey-passage" aria-hidden="true"></div>
     <section id="progress" class="journey-stop" data-room="progress" aria-label="Дневник" tabindex="-1">${renderProgress()}</section>
-    <div class="journey-passage" aria-hidden="true"></div>
     <section id="achievements" class="journey-stop" data-room="achievements" aria-label="Достижения" tabindex="-1">
       ${journalNav("achievements")}${renderAchievements(achievementSummary(), icon)}${nextRoom("overview","К обзору")}
-    </section>
-    <div class="journey-exit" aria-hidden="true"></div>`;
+    </section>`;
 }
 
 function renderExercise(day, exercise, index) {
@@ -355,11 +346,11 @@ function renderCore() {
   <div class="core-grid">${coreExercises.map((exercise, i) => {
     const marked = Boolean(entryFor().core[exercise.key]);
     return `<article class="core-card" data-reveal style="--reveal-order:${i}">
-      <span class="core-number">0${i + 1}</span>
+      ${movement(exercise.key)}<div class="core-text"><span class="core-number">0${i + 1}</span>
       <span class="core-dose">${exercise.dose}</span>
       <h2>${exercise.name}</h2>
       <ul>${exercise.cues.map((cue) => `<li>${cue}</li>`).join("")}</ul>
-      <button class="button ghost core-check" type="button" data-core="${exercise.key}" aria-pressed="${marked}" aria-label="Отметить упражнение: ${exercise.name}">${icon("check")} <span>${marked ? "Выполнено" : "Отметить"}</span></button>
+      <button class="button ghost core-check" type="button" data-core="${exercise.key}" aria-pressed="${marked}" aria-label="Отметить упражнение: ${exercise.name}">${icon("check")} <span>${marked ? "Выполнено" : "Отметить"}</span></button></div>
     </article>`;
   }).join("")}</div>
   <aside class="progress-card core-note" data-reveal>
@@ -444,7 +435,7 @@ function syncMotion(entering = false) {
   }
   observeMotionRoots();
   cleanCinema = mountCinema(app, enabled, entering === true);
-  syncStudio(app, { view: document.body.dataset.route, day: Number(activeDay?.code), motion: enabled });
+
 }
 
 reducedMotion.addEventListener?.("change", syncMotion);
@@ -633,7 +624,11 @@ app.addEventListener("click", (event) => {
     if (Boolean(completion.firstElementChild) !== finished) {
       const total = saved && marked && finished ? achievementSummary().total : 0;
       const award = awards.find(({ goal }) => goal === total);
+      const y = button.getBoundingClientRect().top;
       completion.innerHTML = completionBanner(activeDay, award);
+      const shift = button.getBoundingClientRect().top - y;
+      if (shift) window.scrollBy({top:shift,behavior:"instant"});
+      if (saved && finished) finishSession(activeDay, counts(activeDay).total);
       if (saved && finished) $("#announcement").textContent = award ? `Открыта награда «${award.name}».` : "Тренировка завершена.";
     }
     updateRail();
