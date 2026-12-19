@@ -1,0 +1,10 @@
+Хоуми Фитнес · Ночной зал
+Black Leopard by Mint. Geometry and texture maps, CC0.
+https://mint.gg/free-3d-models/black-leopard
+Leopard by Animundo (animundo.app), CC BY 4.0
+https://animundo.app/animals/leopard/
+https://creativecommons.org/licenses/by/4.0/
+The Run animation was retargeted to a new 21-joint rig on the Mint mesh.
+Changed timing, foot placement, shoulder, spine and tail movement. Added WalkOut,
+procedural coat shading, amber eyes and contact shadows.
+Three.js and Motion are distributed under their respective MIT licenses.
