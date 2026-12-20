@@ -2,14 +2,119 @@
 // real HTML articles. No pointer capture or scroll animation is involved.
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const still=matchMedia("(prefers-reduced-motion: reduce)");
-const idle={transitions:[],update(){}};
+const idle={transitions:[],planTransitions:[],update(){}};
 let focusCard;
 document.addEventListener("focusin",event=>focusCard?.(event));
+
+// Each sheet stays in normal flow through its last action, including a
+// variable-height workout. Only the short crossing uses a sticky pin. The
+// overlap is the visible part of that sheet, never the whole workout.
+function measurePlan(y,w,room,crossing,active){
+  const rail=document.getElementById("plan-days");
+  if(!rail)return idle;
+  const sheets=[...rail.querySelectorAll(".day-sheet")];
+  const body=rail.querySelector(".drawer-body");
+  rail.classList.toggle("travelling",active);
+  if(!active){
+    body?.style.removeProperty("clip-path");
+    rail.style.removeProperty("--room");
+    for(const sheet of sheets){
+      sheet.removeAttribute("style");
+      sheet.parentElement.removeAttribute("style");
+    }
+    return idle;
+  }
+  const rect=rail.getBoundingClientRect();
+  const heights=sheets.map(s=>s.offsetHeight);
+  const drawer=body&&{
+    index:sheets.indexOf(body.closest(".day-sheet")),
+    offset:body.offsetTop,
+    head:body.previousElementSibling.offsetHeight,
+    sticky:getComputedStyle(body.previousElementSibling).position==="sticky"
+  };
+  // On the last swipe, align a complete summary or instruction with the
+  // heading. Avoid leaving the underside of the timer or a single line of
+  // the previous paragraph trapped just below the floating close button.
+  let finalRoom=room;
+  if(drawer?.sticky&&w<=700){
+    const bottom=body.offsetTop+body.offsetHeight;
+    for(const node of body.querySelectorAll(".workout-aside > .progress-card")){
+      const needed=bottom-node.offsetTop+drawer.head;
+      if(needed<=room){finalRoom=needed;break}
+    }
+  }
+  rail.style.setProperty("--room",room+"px");
+  const transitions=[];
+  let cursor=Math.round(scrollY+rect.top-y-8);
+  const views=sheets.map((sheet,i)=>{
+    const read=cursor;
+    const visible=Math.min(heights[i],i===drawer?.index?finalRoom:room);
+    const overflow=heights[i]-visible;
+    const dwell=i===0?78:130;
+    const from=read+overflow+dwell;
+    const to=from+crossing;
+    if(i<sheets.length-1){
+      transitions.push({from,to});
+      sheet.style.top="calc(var(--stage) + 8px - "+overflow+"px)";
+      sheet.parentElement.style.setProperty("--after",dwell+crossing+"px");
+      sheet.parentElement.style.marginBottom=-visible+"px";
+      cursor=to;
+    }
+    return {read,from,to,overflow};
+  });
+  let signature="";
+  let lastCrop=-1;
+  function update(top,edge){
+    const i=Math.max(0,views.findLastIndex(v=>top>=v.read));
+    const view=views[i];
+    if(drawer){
+      // Hide exercise fragments behind the pinned close bar, without
+      // creating an extra scroll container for the controls or keyboard.
+      const pos=i===sheets.length-1 ? top-view.read : Math.min(view.overflow,top-view.read);
+      const crop=i===drawer.index&&drawer.sticky?Math.max(0,Math.round(pos-8-drawer.offset+drawer.head+4)):0;
+      if(lastCrop!==crop){
+        body.style.clipPath=crop?"inset("+crop+"px -12px -12px)":"none";
+        lastCrop=crop;
+      }
+    }
+    const passing=i<sheets.length-1 && top>=view.from;
+    const centre=w+50-(top-view.from)/crossing*(w+100);
+    const left=passing?clamp((edge?.left??centre-16)-rect.left,0,rect.width):rect.width;
+    const right=passing?clamp((edge?.right??centre+16)-rect.left,0,rect.width):rect.width;
+    const rise=passing?view.to-top:0;
+    const stamp=[i,left,right,rise].join("/");
+    if(stamp===signature)return;
+    signature=stamp;
+    for(const [index,sheet] of sheets.entries()){
+      const current=index===i,entering=index===i+1&&right<rect.width;
+      const hidden=!current&&!entering;
+      const cut=current?rect.width-left:0;
+      sheet.style.clipPath=hidden?"inset(50%)":cut>0?"inset(-12px "+cut+"px -12px -12px)":"none";
+      sheet.style.transform=entering?"translate3d("+right+"px,-"+rise+"px,0)":"none";
+      sheet.style.pointerEvents=hidden?"none":"";
+    }
+  }
+  function focus(event){
+    const target=event.target;
+    if(!target.matches(":focus-visible")||target.id==="day-drawer")return;
+    const sheet=target.closest(".day-sheet"),i=sheets.indexOf(sheet);
+    if(i<0)return;
+    const view=views[i];
+    if(scrollY>=view.read-1&&scrollY<=view.from || i===0&&scrollY<view.read)return;
+    const offset=target.closest(".day-card")?0:target.getBoundingClientRect().top-sheet.getBoundingClientRect().top-room*.4;
+    window.scrollTo({top:view.read+Math.max(0,offset),behavior:"instant"});
+  }
+  return {transitions,update,focus};
+}
 export function measurePanels(y,w,h){
   const rail=document.querySelector("#core .core-rail");
   if(!rail)return idle;
   const cards=[...rail.querySelectorAll(".core-card")];
   const active=!still.matches && cards.length>1;
+  const nav=document.querySelector(".mobile-nav");
+  const room=Math.max(100,h-y-8-(nav?.offsetHeight||0)-16);
+  const crossing=clamp(Math.round(.8*w),260,470);
+  const plan=measurePlan(y,w,room,crossing,active);
   rail.classList.toggle("travelling",active);
   if(!active){
     rail.style.removeProperty("height");
@@ -23,11 +128,8 @@ export function measurePanels(y,w,h){
     return idle;
   }
 
-  const nav=document.querySelector(".mobile-nav");
   const rect=rail.getBoundingClientRect();
   const start=Math.round(scrollY+rect.top-y-8);
-  const room=Math.max(100,h-y-8-(nav?.offsetHeight||0)-16);
-  const crossing=clamp(Math.round(.8*w),260,470);
   const transitions=[];
   let cursor=start;
   const views=cards.map((card,i)=>{
@@ -49,6 +151,7 @@ export function measurePanels(y,w,h){
   rail.style.height=(last.read-start+last.height)+"px";
   rail.querySelector(".core-grid").style.height=last.height+"px";
   focusCard=event=>{
+    plan.focus?.(event);
     if(!event.target.matches(".core-check:focus-visible"))return;
     const i=cards.indexOf(event.target.closest(".core-card"));
     if(i<0)return;
@@ -77,5 +180,8 @@ export function measurePanels(y,w,h){
       card.style.pointerEvents=hidden?"none":"";
     }
   }
-  return {transitions,update};
+  return {transitions,planTransitions:plan.transitions,update(top,edge){
+    plan.update(top,edge);
+    update(top,edge);
+  }};
 }

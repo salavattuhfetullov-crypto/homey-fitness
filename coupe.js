@@ -33,11 +33,11 @@ export async function coupe(){
   const car = new T.Group(), wheels=[];
   const pink=new T.MeshPhysicalMaterial({color:0xffa4c6,metalness:.37,roughness:.224,clearcoat:.92,clearcoatRoughness:.098}), dark=std(0x161620,.32,.28);
   // The door highlight follows the polished shoulder crease in vehicle coordinates.
-  const arcDistance={value:-80},hold={value:0};
+  const arcDistance={value:-80},hold={value:0},release={value:0},shopPass={value:30};
   pink.onBeforeCompile=shader=>{
-    shader.uniforms.arcDistance=arcDistance;shader.uniforms.hold=hold;
+    shader.uniforms.arcDistance=arcDistance;shader.uniforms.hold=hold;shader.uniforms.releasePose=release;shader.uniforms.shopPass=shopPass;
     shader.vertexShader="varying vec3 localPoint;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nlocalPoint=position;");
-    shader.fragmentShader="uniform float arcDistance,hold; varying vec3 localPoint;\n"+shader.fragmentShader.replace("#include <opaque_fragment>",`
+    shader.fragmentShader="uniform float arcDistance,hold,releasePose,shopPass; varying vec3 localPoint;\n"+shader.fragmentShader.replace("#include <opaque_fragment>",`
       float z=localPoint.z;
       float mask=smoothstep(.71,.90,abs(localPoint.x))*(1.-smoothstep(1.25,1.92,abs(z)));
       float band=localPoint.y-(.833-.042*z+.018*z*z+.057*normal.y+.025*normal.x);
@@ -56,6 +56,8 @@ export async function coupe(){
       float sweep=smoothstep(.03,.16,hold)*(1.-smoothstep(.88,1.,hold));
       float ribbon=abs(z-.34-1.92*hold+.11*localPoint.x);
       outgoingLight+=sweep*vec3(.46,.395,.33)*exp(-ribbon*6.)*smoothstep(.69,.86,y);
+      float spec=abs(z-2.37+1.55*releasePose+.10*localPoint.x);
+      outgoingLight+=vec3(.62,.54,.42)*exp(-spec*13.)*smoothstep(.72,.86,y)*sin(3.14159*releasePose);
       float travel=z+arcDistance;
       float aperture=smoothstep(-3.,0.,travel)*(1.-smoothstep(22.,25.,travel));
       // Reflected showroom panes arrive in the same order as the shop
@@ -67,6 +69,7 @@ export async function coupe(){
       float glow=door*(1.-hold)*(.64+.36*aperture);
       outgoingLight+=glow*vec3(.29,.181,.1)*(windowSpan*.48+mullion*.54);
       outgoingLight+=glow*vec3(.3,.275,.24)*exp(-abs(band+.10)*52.)*windowSpan;
+      outgoingLight+=vec3(.41,.30,.18)*door*exp(-abs(z+shopPass*3.1+.36*y)*11.);
       float rib=abs(mod(travel-.16*localPoint.x+1.86,4.)-2.);
       outgoingLight*=1.-aperture*(1.-smoothstep(.44,.8,rib))*vec3(.55,.48,.30);
       outgoingLight*=mix(1.,.18,hold*(1.-smoothstep(2.03,3.,z+(1.-hold)*4.)));
@@ -123,13 +126,14 @@ export async function coupe(){
     shadow(contact,.51,.61,.012,.98,2);
     wheels.push({hub,spin,x,z,radius,spindle});
   }
+  const lut=[.32,.54,.82].map(power=>Uint8Array.from({length:256},(_,i)=>255*Math.pow(i/255,power)));
   scene.traverse(o=>{
     if(!o.isMesh)return;
     const id=Number(o.name.split('_')[1]);
     const g=o.geometry, a=g.attributes;
     // Convert normalised integers before applying the non-uniform source transforms.
     for(const k of ['position','normal']){
-      const src=a[k], out=new T.Float32BufferAttribute(new Float32Array(src.count*3),3);
+      const src=a[k], out=new T.BufferAttribute(new Float32Array(src.count*3),3);
       for(let i=0;i<src.count;i++)out.setXYZ(i,src.getX(i),src.getY(i),src.getZ(i));
       g.setAttribute(k,out);
     }
@@ -137,13 +141,13 @@ export async function coupe(){
     // Ambient visibility baked with 40 hemisphere rays per vertex. Order matches the GLB.
     const n=a.position.count;
     const colors=new Uint8Array(n*3);
+    const ramp=lut[id===34?0:id===33?1:2];
     for(let i=0;i<n;i++){
-      const visible=(occlusion?.[cursor+i]??255)/255;
-      const value=255*Math.pow(visible,id===34?.32:id===33?.54:.82);
-      colors.fill(value,i*3,i*3+3);
+      const value=ramp[occlusion?.[cursor+i]??255];
+      colors[i*3]=colors[i*3+1]=colors[i*3+2]=value;
     }
     cursor+=n;
-    g.setAttribute("color",new T.Uint8BufferAttribute(colors,3,true));
+    g.setAttribute("color",new T.BufferAttribute(colors,3,true));
     const m=mats[id]??o.material;
     m.vertexColors=id!==27;
     if(!mats[id]){m.roughness=.47;m.metalness=.13}
@@ -188,7 +192,8 @@ export async function coupe(){
     const top=new T.BufferGeometry();top.setIndex(roof);top.setAttribute("color",g.attributes.color);top.setAttribute("position",v);top.setAttribute("normal",g.attributes.normal);
     const panel=new T.Mesh(top,trim);panel.position.y=.002;car.add(panel);
   }
-  return {car,drive(distance,curvature,turn,shade,brake,travel,inside){
+  return {car,drive(distance,curvature,turn,shade,brake,travel,inside,opening,postOffset){
+    release.value=T.MathUtils.smoothstep(opening,.584,.722); shopPass.value=postOffset;
     hold.value=inside;
     arcDistance.value=travel;
     for(const {hub,spin,x,z,radius} of wheels){

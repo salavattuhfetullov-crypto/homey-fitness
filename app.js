@@ -181,11 +181,14 @@ function renderPlan() {
         const progress = counts(day);
         const status = `${exerciseCount(day)} · ${progress.total} подходов`;
         const progressRing = progress.done ? ` data-progress style="--day-progress:${100 * progress.done / progress.total}%"` : "";
-        return `<a href="${urlFor(day)}" class="day-card day-${day.code}" aria-expanded="false" data-reveal style="--reveal-order:${index}">
-          <span class="day-code" aria-label="День ${day.code}">${day.code}</span>
-          <div class="day-copy"><small>${day.weekday} · ${status}</small><h3>${day.title}</h3>${progress.done ? `<p class="day-state">${progress.complete ? "Тренировка выполнена" : `Отмечено ${progress.done} из ${progress.total}`}</p>` : ""}</div>
-          <span class="day-open" aria-hidden="true"${progressRing}>${icon(progress.complete ? "check" : "play")}</span>
-        </a>`;
+        return `<div class="day-window"><div class="day-sheet">
+          <a href="${urlFor(day)}" class="day-card day-${day.code}" aria-expanded="false" data-reveal style="--reveal-order:${index}">
+            <span class="day-code" aria-label="День ${day.code}">${day.code}</span>
+            <span class="day-weekday">${day.weekday} · ${status}</span>
+            <div class="day-copy"><h3>${day.title}</h3><p>${day.description}</p>${progress.done ? `<p class="day-state">${progress.complete ? "Тренировка выполнена" : `Отмечено ${progress.done} из ${progress.total}`}</p>` : ""}</div>
+            <span class="day-action"><span>Открыть тренировку</span><span class="day-open" aria-hidden="true"${progressRing}>${icon(progress.complete ? "check" : "play")}</span></span>
+          </a>
+        </div></div>`;
       }).join("")}
     </div>
   </section>
@@ -299,6 +302,7 @@ function replaceProgress(container, html) {
 
 function renderWorkout(day) {
   return `<div class="drawer-head"><strong>${day.code} · ${day.title}</strong><button class="close-day" data-collapse type="button" aria-label="Закрыть тренировку">${icon("close")}</button></div>
+  <div class="drawer-body">
   <section class="workout-hero day-${day.code}" data-motion-root>
     <div class="workout-heading"><p class="heading-description">${day.description}</p></div>
     <div class="workout-stamp" aria-hidden="true">${day.code}</div>
@@ -315,7 +319,7 @@ function renderWorkout(day) {
       <section class="progress-card" id="workout-progress" aria-label="Подходы этой тренировки">${workoutProgress(day)}</section>
       <p class="progress-card workout-description">${day.description}</p>${nextRoom("core","Кор")}${nextRoom("progress","Дневник")}
     </aside>
-  </div>`;
+  </div></div>`;
 }
 
 function recordsTable(records) {
@@ -447,7 +451,11 @@ function trackNavigation() {
 
 function goTo(el,focus=true){
   if(!el)return;
-  const top=el.id==="overview"?0:scrollY+el.getBoundingClientRect().top-inset();
+  // Measure the rail before resolving deep links. A sheet still travelling
+  // across the glass has a visual position different from its flow position.
+  zoneAt(scrollY);
+  const win=el.closest(".day-window");
+  const top=el.id==="overview"?0:scrollY+(win?win.getBoundingClientRect().top+el.offsetTop:el.getBoundingClientRect().top)-inset();
   window.scrollTo({top,behavior:"instant"});
   if(focus)el.focus({preventScroll:true});
   trackNavigation();requestFrame();
@@ -484,7 +492,12 @@ function expand(day){
   if(!activeDay){
     const r=$("#plan").getBoundingClientRect();
     returnPoint=r.top<innerHeight && r.bottom>inset() && scrollY>0 ? scrollY : null;
-  }else if(activeDay.id!==day.id)collapse(false);
+  }else if(activeDay.id!==day.id){
+    collapse(false);
+    zoneAt(scrollY);
+    const sheet=app.querySelector('.day-card[href="'+urlFor(day)+'"]').closest(".day-window");
+    returnPoint=scrollY+sheet.getBoundingClientRect().top-inset()-8;
+  }
   activeDay=day;
   const link=app.querySelector('.day-card[href="'+urlFor(day)+'"]');
   let drawer=$("#day-drawer");
@@ -493,6 +506,9 @@ function expand(day){
     drawer.innerHTML=renderWorkout(day);
     link.after(drawer);
     link.setAttribute("aria-expanded","true");
+    link.setAttribute("aria-controls",drawer.id);
+    link.querySelector(".day-action span").textContent="Свернуть тренировку";
+    invalidate();
   }
   document.body.dataset.route="workout";
   paintTimer();setNavigation("plan");

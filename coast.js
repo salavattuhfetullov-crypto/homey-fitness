@@ -1,4 +1,4 @@
-import {cameraRig} from './rig.js';
+import {cameraRig,deliveryPose,yardKit} from './rig.js';
 import {buildCity} from './city.js';
 import * as T from './assets/vendor/three/three.module.min.js';
 import { HDRLoader } from './assets/vendor/three/loaders/HDRLoader.js';
@@ -30,7 +30,7 @@ function nearest(x,z){
 const stations=[[0,0],[-20,3],[-20,-25],[-55,-44],[-55,-21],[-29,8]].map(p=>nearest(...p));
 const gate=stations[2]-4;
 function reflection(){
-  const c=document.createElement("canvas");c.width=768;c.height=384;
+  const c=typeof document==="undefined"?new OffscreenCanvas(768,384):document.createElement("canvas");c.width=768;c.height=384;
   const g=c.getContext("2d"),grad=g.createLinearGradient(0,0,0,384);
   for(const [a,b] of [[0,"#ccdaff"],[.23,"#ffffff"],[.36,"#bac8dd"],[.465,"#fff4fc"],[.49,"#fff"],[.502,"#302b44"],[.56,"#535365"],[.62,"#e1d4de"],[1,"#48444e"]])grad.addColorStop(a,b);
   g.fillStyle=grad;g.fillRect(0,0,768,384);
@@ -69,8 +69,12 @@ function makePier(scene){
       const diff=m-post;
       if(diff<-.9||diff>.9)return az;
       const pivot=point(stations[0]+post);
-      const rot=yaw(stations[0]+post)+129*PI/180;
-      node.position.copy(pivot).add(new V(Math.sin(rot)*7.28,0,Math.cos(rot)*7.28));
+      const shop=post<65;
+      const rot=yaw(stations[0]+post)+(shop?89:129)*PI/180;
+      metal.color.setHex(shop?0x644939:0x36404d);
+      edge.color.setHex(shop?0xd4ac76:0x8895a4);
+      trim.color.setHex(shop?0xffdb83:0xffe6bd);
+      node.position.copy(pivot).add(new V(sin(rot)*(dist-.72),0,cos(rot)*(dist-.72)));
       node.rotation.y=rot;
       node.visible=Math.abs(diff)<=.391;
       // The outside camera curves around the post as the car passes it.
@@ -99,6 +103,16 @@ function freight(scene){
   const metal=(color,roughness=.54)=>new T.MeshStandardMaterial({color,roughness,metalness:.18});
   const pearl=metal(0x292c37,.45),trim=metal(0x495362,.27),inner=metal(0x171820),steel=metal(0x555c69,.33);
   const black=metal(0x0e1219),alloy=metal(0x858d99,.31),pink=new T.MeshBasicMaterial({color:0xff9cb9});
+  const batches=new Map();
+  yardKit((x,y,z,w,h,d,c)=>{
+    if(!batches.has(c))batches.set(c,[]);
+    batches.get(c).push(new T.BoxGeometry(w,h,d).translate(x,y,z));
+  });
+  const yard=new T.Group();scene.add(yard);
+  for(const [color,parts] of batches){
+    yard.add(new T.Mesh(mergeGeometries(parts),color===0xffe6bc?new T.MeshBasicMaterial({color}):new T.MeshLambertMaterial({color})));
+    for(const g of parts)g.dispose();
+  }
   const wires=[];
   const baseShadow=new T.Mesh(new T.PlaneGeometry(4.35,7.8),new T.ShaderMaterial({
     uniforms:{alpha:{value:.75}},transparent:true,depthWrite:false,
@@ -107,7 +121,7 @@ function freight(scene){
       gl_FragColor=vec4(.025,.027,.049,alpha*(1.-smoothstep(.59,1.,max(abs(p.x),abs(p.y)))));}`
   }));
   baseShadow.rotation.x=-PI/2;baseShadow.position.set(0,.009,-9.22);scene.add(baseShadow);
-  const puddle=new T.Mesh(new T.PlaneGeometry(3.76,1.35),new T.ShaderMaterial({
+  const puddle=new T.Mesh(new T.PlaneGeometry(5.24,4.7),new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{lift:{value:0},door:{value:0}},
     vertexShader:`varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec2 p;uniform float lift,door;
@@ -115,12 +129,12 @@ function freight(scene){
        float d=p.y+.15*sin(p.x*7.)+.06*sin(p.x*41.)+.02*sin(p.x*159.);
        float a=1.-smoothstep(.46,.79,p.x*p.x+d*d*1.72);
        float u=p.x+.009*sin(73.*p.y);
-       vec3 metal=vec3(.084,.104,.15)+.085*smoothstep(.22,.98,cos(81.*u));
-       float stripe=abs(p.y+lift*1.84-.38+.025*cos(u*19.));
+       vec3 metal=vec3(.084,.104,.15)+.048*smoothstep(.22,.98,cos(81.*u));
+       float stripe=abs(p.y+lift*.84-.38+.025*cos(u*19.));
        metal+=vec3(.79,.64,.60)*(1.-smoothstep(.024,.135,stripe))*(1.-door);
-       gl_FragColor=vec4(metal+.14*door,a*.86);}`
+       gl_FragColor=vec4(metal,a*.75*(1.-door));}`
   }));
-  puddle.rotation.x=-PI/2;puddle.position.set(0,.011,-4.4);scene.add(puddle);
+  puddle.rotation.x=-PI/2;puddle.position.set(0,.011,-2.36);scene.add(puddle);
   const glow=new T.MeshBasicMaterial({color:0xfff3d9});
   const part=(parent,material,w,h,d,x,y,z)=>{
     const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),material);
@@ -146,7 +160,7 @@ function freight(scene){
   }
   for(const x of [-1.25,1.25])for(const z of [-2.84,2.88]){
     const cable=new T.Mesh(new T.CylinderGeometry(.012,.018,10,8),black);
-    cable.position.set(x*.78,7.36,z);cable.rotation.z=x*.043;box.add(cable);wires.push(cable);
+    cable.position.set(x,3.54,z);box.add(cable);wires.push(cable);
     part(box,black,.19,.107,.18,x,2.497,z);
     part(box,trim,.066,.148,.066,x,2.595,z);
     part(box,black,.21,.08,.23,x,.032,z);
@@ -200,22 +214,23 @@ function freight(scene){
     beams.visible=exit<1.6;
     if(beams.visible)for(const bulb of beams.children)bulb.scale.setScalar(1-smooth(.11,1.6,exit));
     box.visible=active;
-    const lift=.56*(1-Math.min(v/.35,1)**2),swing=smooth(.393,.6,v);
+    const {lift,swing,lock,hook}=deliveryPose(v);yard.visible=active;
     box.position.y=lift;
     baseShadow.visible=puddle.visible=active;
     baseShadow.material.uniforms.alpha.value=.96-.8*lift;
     puddle.material.uniforms.lift.value=lift;
     puddle.material.uniforms.door.value=swing;
-    seam.visible=v<.35;
-    streak.visible=v>.33&&v<.407;
-    streak.position.x=2.57*smooth(.33,.407,v)-1.285;
-    bolts.forEach((bolt,i)=>bolt.rotation.z=(i?-1:1)*1.32*smooth(.35,.404,v));
+    seam.visible=v<.45;
+    streak.visible=v>.437&&v<.501;
+    streak.position.x=2.57*smooth(.437,.501,v)-1.285;
+    bolts.forEach((bolt,i)=>bolt.rotation.z=(i?-1:1)*1.32*lock);
     ramp.rotation.x=swing*PI*.5;
-    wires.forEach(w=>w.position.y=7.36+15*smooth(.36,.58,v));
+    const upper=4.75-lift,lower=lerp(2.56,upper,hook);
+    for(const w of wires){w.scale.y=Math.max(.0001,(upper-lower)*.1);w.position.y=(upper+lower)*.5;w.visible=hook<1}
   };
 }
 
-export async function makeDrive(canvas){
+export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
   const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,powerPreference:"high-performance"});
   if(!gl)throw Error('WebGL unavailable');
   const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true});
@@ -235,29 +250,44 @@ export async function makeDrive(canvas){
     panel.position.set(x,1.56,z);approach.add(panel);
   }
   scene.add(approach);
-  let container,oldW,oldH;
+  const container=freight(scene);
+  let oldW,oldH,oldDpr=0;
+  let load=0,lastPaint=0,detail=1;
+  const rearShadow=model.car.children.filter(o=>o.renderOrder===-2);
+
+  // Compile off the UI thread, including the door and close-up materials.
+  camera.position.set(1,1,13);camera.lookAt(0,1,-9);
+  await renderer.compileAsync(scene,camera);
   return function drive({m,post},center,w,h,opening=1){
-    if(w!==oldW||h!==oldH){
-      const ratio=Math.min(2,Math.max(1.25,devicePixelRatio),Math.sqrt((w>700?1300000:510000)/(w*h)));
+    // Only react to sustained pressure while moving, not a held pose.
+    const now=performance.now(),dt=now-lastPaint;lastPaint=now;
+    if(dt>0&&dt<120)load=T.MathUtils.clamp(load+(dt>26?1:-.55),0,28);
+    if(load>=10&&detail===1){
+      detail=.92;
+      if(rearShadow.length>2)rearShadow[2].visible=false;
+    }
+    if(load>=24)detail=.80;
+    if(w!==oldW||h!==oldH||detail!==oldDpr){
+      const ratio=Math.min(2,Math.max(1.25,dpr),Math.sqrt((w>700?1300000:510000)/(w*h)))*detail;
       renderer.setDrawingBufferSize(w,h,ratio);
-      oldW=w;oldH=h;
+      oldW=w;oldH=h;oldDpr=detail;
     }
     const s0=stations[0],s=s0+m;
     approach.visible=m>61&&m<69.8;
     const bearing=yaw(s),curve=(yaw(s+.8)-yaw(s-.8))/1.6;
     const pos=point(s),under=smooth(gate-3,gate,s)*(1-smooth(gate+22,gate+25,s));
     const shade=under*(.39+.22*cos((s-gate)*PI/2));
-    updateCity(s,pos,bearing);
-    if(m<22 && !container)container=freight(scene);
+    updateCity(s,pos,bearing,detail);
+
     container?.(opening,m<22,m+9);
     model.car.position.copy(pos);model.car.rotation.y=bearing;
     const exit=smooth(-8.98,-3.3,m);
     const lift=.034*(1-smooth(-5.3,-2.36,m));
     const bounce=Math.exp(-((m+5.25)**2)*7)*Math.sin((m+5.38)*6);
-    model.car.position.y=lift+.014*bounce+.56*(1-Math.min(opening/.35,1)**2);
+    model.car.position.y=lift+.014*bounce+deliveryPose(opening).lift;
     model.car.rotation.x=.009*bounce;
-    model.drive(m+9,curve,bearing,shade,smooth(206.5,208,m),s-gate,1-exit);
-    const {distance,elevation,focus,viewWidth,angle,aimY,shift}=cameraRig(m,w);
+    model.drive(m+9,curve,bearing,shade,smooth(206.5,208,m),s-gate,1-exit,opening,post&&post<65?m-post:30);
+    const {distance,elevation,focus,viewWidth,angle,aimY,shift}=cameraRig(m,w,opening);
     const az=pier.follow(post,m,bearing+angle,pos,distance,viewWidth);
     const aim=pos.clone();
     aim.y=aimY;
@@ -268,5 +298,40 @@ export async function makeDrive(canvas){
     camera.setViewOffset(w,h,-w*shift,h*.5-center+(aim.y-focus)*w/viewWidth,w,h);
     camera.updateProjectionMatrix();renderer.render(scene,camera);
     return pier.edges(camera,w);
+  };
+}
+
+
+// The renderer owns the transferred canvas for its whole lifetime. Only one
+// pose is in flight. Backpressure drops obsolete poses, never a queue of taps.
+if(typeof document==="undefined"){
+  let paint,surface,device,cold=true;
+  self.onmessage=async({data})=>{
+    try{
+      if(data.canvas){
+        surface=data.canvas;
+        surface.addEventListener("webglcontextlost",e=>{e.preventDefault();self.postMessage({error:"WebGL context lost"})});
+        paint=await makeDrive(surface,data.dpr);
+        const gl=surface.getContext("webgl2"),ext=gl.getExtension("WEBGL_debug_renderer_info");
+        device=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):"WebGL 2";
+        self.postMessage({loaded:true,device});
+      }else{
+        const edge=paint(...data.args);
+        // Keep the small renderer visible until the GPU has actually finished
+        // the first frame, even when shader linking and upload are deferred.
+        if(cold){
+          cold=false;
+          const gl=surface.getContext("webgl2");
+          const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+          gl.flush();
+          if(fence){
+            while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
+              await new Promise(resolve=>setTimeout(resolve,8));
+            gl.deleteSync(fence);
+          }
+        }
+        self.postMessage({edge,size:surface.width+"x"+surface.height});
+      }
+    }catch(error){self.postMessage({error:String(error)})}
   };
 }

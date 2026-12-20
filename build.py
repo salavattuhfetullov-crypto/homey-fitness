@@ -22,7 +22,7 @@ app = bundle('app.js', '--external:./coast.js')
 lazy_import = 'import("./coast.js")'
 if lazy_import not in app or '</script' in app.lower():
     raise RuntimeError('Check lazy import or inline script escaping')
-app = app.replace(lazy_import, f'import("./drive-runtime.js?v={version}")')
+app = app.replace('./coast.js', f'./drive-runtime.js?v={version}')
 styles = '\n'.join((root / (name + '.css')).read_text(encoding='utf8')
                    for name in ['training', 'achievements', 'cinema', 'route', 'panels', 'city'])
 template = (root / 'index.template.html').read_text(encoding='utf8')

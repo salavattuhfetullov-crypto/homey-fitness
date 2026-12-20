@@ -1,4 +1,5 @@
-const stage=document.querySelector(".coast"), canvas=stage.querySelector("canvas");
+const stage=document.querySelector(".coast");
+let canvas=stage.querySelector("canvas");
 const app=document.querySelector("#app"), gauge=stage.querySelector(".frame-height");
 const media=matchMedia("(prefers-reduced-motion: reduce)");
 const clamp=t=>Math.max(0,Math.min(1,t));
@@ -8,16 +9,32 @@ import {preview,disposePreview} from "./entry.js";
 const smooth=(a,b,x)=>{const u=clamp((x-a)/(b-a));return u*u*(3-2*u)};
 const rail=document.querySelector(".city-line");
 let drive,loading=false,raf=0,last="",layout,dirty=true,anchor=null,leaving=null,edge=null;
-// The last 40% of the delivery is the first nine metres of travel.
+// The last 30% of the delivery is the first nine metres of travel.
 // Each crossing has a fixed physical location even if the instructions wrap.
 export function trip(phase,entry,top,panels,stops){
   if(phase<1){
     const t=Math.max(0,(phase-.52)/.48);
-    return {m:entry<1?-9+9*Math.max(0,(entry-.6)/.4)**1.35:40*t*(1.15-.15*t)};
+    return {m:entry<1?-9+9*Math.max(0,(entry-.7)/.3)**1.35:40*t*(1.15-.15*t)};
   }
   if(phase<2){
-    const a=phase-1;
-    return {m:40+28*(a*.73+.27*smooth(.76,1,a))};
+    let start=stops[1],distance=40;
+    const advance=(end,to)=>{
+      if(anchor?.zone===1 && anchor.top>start && anchor.top<end && anchor.m>=distance && anchor.m<=to){
+        if(top<=anchor.top)return mix(distance,anchor.m,clamp((top-start)/(anchor.top-start)));
+        return mix(anchor.m,to,clamp((top-anchor.top)/(end-anchor.top)));
+      }
+      return mix(distance,to,clamp((top-start)/Math.max(1,end-start)));
+    };
+    for(const [i,{from,to}] of panels.planTransitions.entries()){
+      const at=44.8+i*7.6;
+      if(top<from){
+        const m=advance(from,at-.39);
+        return {m,post:i&&m<distance+1?distance-.39:at};
+      }
+      if(top<=to)return {m:at+((top-from)/(to-from)-.5)*.78,post:at};
+      start=to;distance=at+.39;
+    }
+    return {m:advance(stops[2],68),post:distance>40?distance-.39:null};
   }
   if(phase<3){
     let prev=stops[2],d=68;
@@ -25,13 +42,14 @@ export function trip(phase,entry,top,panels,stops){
       const at=69.98+i*6.4;
       if(top<from){
         const p=clamp((top-prev)/Math.max(1,from-prev));
-        return {m:mix(d,at-.39,p),post:at};
+        const m=mix(d,at-.39,p);
+        return {m,post:i&&m<d+1?d-.39:at};
       }
       if(top<=to)return {m:at+((top-from)/(to-from)-.5)*.78,post:at};
       d=at+.39;prev=to;
     }
     const a=clamp((top-prev)/Math.max(1,stops[3]-prev));
-    return {m:mix(d,142.9,.205*a+.795*smooth(.5,1,a))};
+    return {m:mix(d,142.9,.205*a+.795*smooth(.5,1,a)),post:d>68?d-.39:null};
   }
   const a=phase%1;
   if(phase<4)return {m:142.9+23.1*a};
@@ -39,18 +57,24 @@ export function trip(phase,entry,top,panels,stops){
 }
 export const inset=()=>dirty||!layout?gauge.offsetHeight:layout.y;
 export const requestFrame=()=>{if(!raf&&!document.hidden)raf=requestAnimationFrame(paint)};
-export function invalidate(){dirty=true;requestFrame()}
+export function invalidate(){last="";dirty=true;requestFrame()}
 
 // Measurements are invalidated by layout changes only. Neither WebGL nor the
 // native scroll handler has to query each card on every animation frame.
 function measure(){
   const y=gauge.offsetHeight,w=stage.clientWidth,h=stage.clientHeight;
   const panels=measurePanels(y,w,h);
+  if(panels.planTransitions.length){
+    stage.dataset.planFrom=panels.planTransitions[0].from;
+    stage.dataset.planTo=panels.planTransitions[0].to;
+    stage.dataset.coreFrom=panels.transitions[0].from;
+    stage.dataset.coreTo=panels.transitions[0].to;
+  }
   const top=scrollY, abs=el=>el.getBoundingClientRect().top+top;
   const sections=[...app.querySelectorAll(".journey-stop")];
   const stops=sections.map((el,i)=>i?Math.round(abs(el)-y):0);
   stops.push(document.documentElement.scrollHeight-innerHeight);
-  const items=[...app.querySelectorAll(".exercise,.progress-card,.day-card,.metric-card")].map(el=>{
+  const items=[...app.querySelectorAll(".exercise,.progress-card,.metric-card")].map(el=>{
     const r=el.getBoundingClientRect();
     return {el,end:top+r.bottom-y-(el.matches('.exercise')?58:0)};
   });
@@ -82,16 +106,65 @@ function position(top){
 export function releaseRoute(){anchor=null}
 export function pinRoute(){
   const phase=position(scrollY),zone=Math.floor(phase);
+  const m=trip(phase,1,scrollY,layout.panels,layout.stops).m;
   return ()=>{
     invalidate();measure();
     if(zone>0&&zone===zoneAt(scrollY)&&phase-zone<.9999)
-      anchor={phase,zone,top:scrollY};
+      anchor={phase,zone,top:scrollY,m};
   };
 }
-async function load(){
+let worker,busy=false,pending,rendering,started=false,draws=0;
+function sendPose(args,top){
+  pending={args,top,layout};
+  if(busy||!started||document.hidden)return;
+  busy=true;
+  rendering=pending;pending=null;
+  worker.postMessage({args});
+}
+function finish(){
+  disposePreview();stage.classList.add("ready");stage.classList.remove("quick");
+  document.documentElement.dataset.webgl="ready";
+}
+function listen(){
+  canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();fallback(e)});
+  canvas.addEventListener("webglcontextrestored",()=>{loading=false;load()});
+}
+async function load(main=false){
   if(loading||media.matches)return;
   loading=true;
+  if(!main&&canvas.transferControlToOffscreen&&typeof Worker!=="undefined"){
+    function retry(e){
+      worker?.terminate();worker=null;drive=null;started=loading=busy=false;last="";
+      console.warn("Local WebGL renderer",String(e));
+      const replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;
+      invalidate();load(true);
+    }
+    try{
+      worker=new Worker(new URL("./coast.js",document.baseURI),{type:"module"});
+      worker.onerror=e=>{e.preventDefault();retry(e.message)};
+      worker.onmessage=({data})=>{
+        if(data.error){retry(data.error);return}
+        if(data.loaded){
+          stage.dataset.gpu=data.device;
+          started=true;drive=sendPose;last="";requestFrame();return;
+        }
+        busy=false;
+        stage.dataset.resolution=data.size;stage.dataset.draws=++draws;
+        if(!media.matches&&!document.hidden&&rendering.layout===layout){
+          if(!stage.classList.contains("ready")&&(!pending||Math.abs(rendering.top-pending.top)<55))finish();
+          if(stage.classList.contains("ready")){
+            edge=data.edge;
+            layout.panels.update(rendering.top,edge);
+          }
+        }
+        if(pending&&!media.matches&&!document.hidden)sendPose(pending.args,pending.top);
+      };
+      const target=canvas.transferControlToOffscreen();
+      worker.postMessage({canvas:target,dpr:devicePixelRatio},[target]);return;
+    }catch(error){retry(error);return}
+  }
   try{
+    listen();
     drive=await (await import("./coast.js")).makeDrive(canvas);
     last="";requestFrame();
   }catch(e){fallback(e)}
@@ -138,7 +211,7 @@ function paint(now){
 
   stage.classList.toggle("reading",reading);
   arrow.style.visibility=phase<.22?"visible":"hidden";
-  if(!drive||media.matches){
+  if(!drive||media.matches||(worker&&!stage.classList.contains("ready"))){
     stage.style.setProperty("--cy",center+"px");
     stage.classList.remove("ready");
     if(media.matches)document.documentElement.dataset.webgl="static";
@@ -146,21 +219,26 @@ function paint(now){
     stage.classList.toggle("quick",quick);
     if(quick)preview(w,h,center,entry,m);
     layout.panels.update(top,null);
-    return;
+    if(!drive||media.matches)return;
   }
   const signature=[m,journey.post,center,w,h,entry].join("/");
+  if(worker){
+    if(signature!==last){
+      sendPose([journey,center,w,h,entry],top);
+      last=signature;
+    }else if(!busy)layout.panels.update(top,edge);
+    return;
+  }
   if(signature!==last||!stage.classList.contains("ready")){
     try{
       edge=drive(journey,center,w,h,entry);
-      disposePreview();stage.classList.add("ready");stage.classList.remove("quick");
-      document.documentElement.dataset.webgl="ready";last=signature;
+      finish();last=signature;
     }catch(e){fallback(e);requestFrame();return}
   }
   layout.panels.update(top,edge);
 }
-media.addEventListener("change",()=>{invalidate();load()});
-canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();fallback(e)});
-canvas.addEventListener("webglcontextrestored",()=>{loading=false;load()});
+media.addEventListener("change",()=>{last="";invalidate();load()});
+
 window.addEventListener("resize",()=>{
   if(layout&&!dirty&&scrollY>0)pinRoute()();else invalidate();
 },{passive:true});

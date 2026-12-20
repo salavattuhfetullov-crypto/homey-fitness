@@ -1,4 +1,4 @@
-import {cameraRig} from './rig.js';
+import {cameraRig,deliveryPose,yardKit} from './rig.js';
 import lod from './city-lod.js';
 
 // A small WebGL pass, shipped in the document. Same metres, hinge, wheel
@@ -25,21 +25,48 @@ function initialize(canvas){
     layout(location=1) in vec3 c;
     uniform mat3 view;uniform vec3 eye;
     uniform vec4 lens;
-    out vec3 tint;
+    out vec3 tint,world;
     void main(){
       vec3 v=view*(p-eye);
       gl_Position=vec4(v.xy*lens.xy+v.z*lens.zw,v.z-.1,v.z);
-      tint=c;
+      tint=c;world=p;
     }`],[gl.FRAGMENT_SHADER,`#version 300 es
-    precision mediump float;in vec3 tint;out vec4 color;
-    void main(){color=vec4(tint,1.);}`]]){
+    precision highp float;in vec3 tint,world;out vec4 color;
+    uniform vec3 eye;uniform float hoist,doorAngle;
+    void main(){
+      vec3 c=tint;
+      if(tint.r>1.5){
+        vec3 v=normalize(world-eye);
+        c=mix(vec3(1.,.79,.61),vec3(.8,.675,.67),smoothstep(.04,.31,v.y));
+        c=mix(c,vec3(.34,.48,.61),smoothstep(.18,.56,v.y));
+        float a=length(v-normalize(vec3(-.052,.239,-1.)));
+        c+=vec3(.46,.22,.07)*exp(-a*4.6)+.48*(1.-smoothstep(.019,.022,a));
+      }else if(world.y==0. && tint.r==.31){
+        vec2 p=world.xz;
+        float g=fract(sin(dot(floor(p*135.),vec2(23.1,78.2)))*2455.3);
+        float r=.5+.5*cos(p.x*3.+cos(p.y*3.)+sin(p.x*15.+p.y)*.5);
+        float rays=pow(r,6.)*(.25+.75*g);
+        c=vec3(.269,.286,.345)+vec3(.16,.13,.09)*rays+.024*g+.097*smoothstep(5.,26.,distance(eye,world));
+        c+=vec3(.34,.225,.15)*exp(-abs(p.x-eye.x+.052*(eye.z-p.y))*1.5)*(.62+.38*g);
+        vec2 uv=(p-vec2(.0,-2.36))/vec2(2.62,2.35);
+        uv.y+=.11*sin(uv.x*7.)+.06*sin(uv.x*41.)+.08*(g-.5);
+        float mask=1.-smoothstep(.26,.86,dot(uv,uv));
+        float bar=1.-smoothstep(.026,.12,abs(uv.y-hoist*.84+.38));
+        vec3 reflection=vec3(.17,.18,.22)+.04*cos(uv.x*81.+sin(uv.y*64.))+.4*bar;
+        c=mix(c,reflection,.8*mask*(1.-doorAngle));
+      }else{
+        float d=distance(eye,world);
+        c=mix(c,vec3(.89,.77,.67),1.-exp(-.000144*d*d));
+      }
+      color=vec4(c,1.);
+    }`]]){
     const sh=gl.createShader(kind);gl.shaderSource(sh,text);gl.compileShader(sh);gl.attachShader(program,sh);gl.deleteShader(sh);
   }
   gl.linkProgram(program);gl.useProgram(program);
   const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)}
   gl.enable(gl.DEPTH_TEST);
-  const arr=new Float32Array(180000);
+  const arr=new Float32Array(300000);
   let head=0;
   function put(p,c){arr[head++]=p[0];arr[head++]=p[1];arr[head++]=p[2];arr[head++]=c[0];arr[head++]=c[1];arr[head++]=c[2]}
   function face(a,b,c,d,col){put(a,col);put(b,col);put(c,col);put(a,col);put(c,col);put(d,col)}
@@ -53,22 +80,70 @@ function initialize(canvas){
   });
   const {sin,cos,hypot}=Math;
   const dark=[.115,.12,.17],metal=[.38,.40,.48],lamp=[1,.94,.87],pink=[1,.55,.73];
+  function block(x,y,z,b,h,d,col){
+    const l=x-b*.5,r=x+b*.5,a=z-d*.5,t=z+d*.5;
+    const dark=col.map(v=>v*.78);
+    wall(x,y-h*.5,t,b,h,col);wall(x,y-h*.5,a,b,h,col);
+    for(const i of [l,r])face([i,y-h*.5,a],[i,y-h*.5,t],[i,y+h*.5,t],[i,y+h*.5,a],dark);
+    floor(x,z,b,d,y+h*.5,col);floor(x,z,b,d,y-h*.5,dark);
+  }
+  yardKit((x,y,z,b,h,d,col)=>block(x,y,z,b,h,d,[col>>16,(col>>8)&255,col&255].map(v=>v/255)));
+  for(const [x,z,b,d,h] of [[11,-13,8,12,12.6],[12,-32,9,13,12.6],[-10,-26,5,7,5.4],[-11,-52,6,9,9],[10,-55,10,16,10.5],[1,-78,9,12,9],[-16.5,-7.2,3,26,3.8]]){
+    block(x,h/2,z,b,h,d,[.61,.59,.62]);
+    for(let i=0;i<Math.floor(h/3);i++)for(let j=0;j<b-1;j+=2){
+      wall(x-b/2+j+1,.51+i*3,z+d*.5+.02,1.22,1.94,(i+j)%3?metal:[.94,.76,.53]);
+    }
+    for(let i=0;i<Math.floor(h/3);i++)for(let j=0;j<d-1;j+=2){
+      const vx=x-Math.sign(x)*(b/2+.03),vy=.46+i*3,vz=z-d/2+j+.1;
+      face([vx,vy,vz],[vx,vy+2,vz],[vx,vy+2,vz+1.5],[vx,vy,vz+1.5],(i+j)%3?metal:lamp);
+    }
+  }
+  block(-8,6.53,-36,3.7,13.06,3.7,[.56,.54,.53]);
+  block(-8,13.14,-36,4.38,.25,4.38,dark);
+  block(-8,14.4,-36,2.4,2.42,2.4,metal);
+  block(-8,15.78,-36,.22,1.55,.22,dark);
+  for(let i=0;i<24;i++){
+    const arc=j=>[-8+1.09*sin(j*Math.PI/12),11.6+1.09*cos(j*Math.PI/12),-34.12];
+    face(arc(i),arc(i+1),[-8,11.6,-34.12],arc(i),lamp);
+  }
+  for(const [x,z] of [[-8,-34.09]]){
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;
+      wall(x+.87*sin(a),11.55+.87*cos(a),z,.072,.118,dark);
+    }
+    face([x,11.52,z],[x+.04,11.62,z],[x-.58,12.12,z],[x-.65,12.02,z],dark);
+    face([x,11.52,z],[x+.035,11.61,z],[x+.57,11.95,z],[x+.60,11.84,z],dark);
+  }
+  for(const k of [-1,1]){
+    const a=2.19*k;
+    face([-8+a,13.16,-33.81],[-8-a,13.16,-33.81],[-8,15.72,-36],[-8+a,13.16,-33.81],metal);
+  }
+  wall(0,-2,-91,330,300,[2,0,0]);
+  for(const z of [-18.7,-13.7,-8.4,-4.4,.4,5.7]){
+    block(-7.8,1.64,z,.19,3.28,.19,[.43,.31,.26]);
+    for(let i=0;i<4;i++){
+      const centre=[-7.8+Math.sin(i*4),4.6-.41*i,z+i*.08];
+      const edge=k=>[centre[0]+1.42*sin(k*Math.PI/6),centre[1]+1.53*cos(k*Math.PI/6),centre[2]];
+      for(let j=0;j<12;j++)face(edge(j),edge(j+1),centre,edge(j),[.34-.022*i,.43-.014*i,.42-.016*i]);
+    }
+  }
+  const yard=head;
   function render(w,h,center,u,m){
     const ratio=Math.min(1.5,devicePixelRatio);
     if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio)){
       canvas.width=w*ratio;canvas.height=h*ratio;gl.viewport(0,0,canvas.width,canvas.height);
     }
-    const {exit:ex,angle,elevation,focus,aimY,distance:dist,viewWidth:span,shift}=cameraRig(m,w);
+    const {exit:ex,angle,elevation,focus,aimY,distance:dist,viewWidth:span,shift}=cameraRig(m,w,u);
     const c=cos(angle),s=sin(angle),len=hypot(dist,aimY-elevation),f=dist/len,g=(aimY-elevation)/len;
     gl.uniform3f(gl.getUniformLocation(program,'eye'),s*dist,elevation,m+c*dist);
     gl.uniformMatrix3fv(gl.getUniformLocation(program,'view'),false,[c,s*g,-s*f,0,f,g,-s,c*g,-c*f]);
     gl.uniform4f(gl.getUniformLocation(program,'lens'),2*len/span,2*len*w/span/h,2*shift,1-2*(center-(aimY-focus)*w/span)/h);
-    gl.clearColor(.99,.88,.86,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    head=0;
+    gl.clearColor(.78,.76,.84,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    head=yard;
     floor(0,m,200,200,0,[.31,.31,.36]);
     for(let i=-6;i<7;i++){
-      wall(i*4,0,-25,3.98,6+3*Math.sin(i*12),[.69,.67,.7]);
-      for(let j=0;j<4;j++)wall(i*4+j*.83-1.2,.1,-24.94,.67,2.4,j%3?[.56,.54,.62]:[.97,.83,.68]);
+      wall(i*5,0,-86,4.99,10+6*Math.sin(i*12),[.62,.61,.68]);
+
       floor(0,i*3.8+Math.floor(m/3.8)*3.8,12,.035,.002,dark);
       if(m>3){
         const z=4*i+Math.floor(m/4)*4;
@@ -80,8 +155,10 @@ function initialize(canvas){
         }
       }
     }
-    wall(-11.95,0,-30.7,3.7,13,[.71,.66,.65]);wall(-11.95,9,-28.3,2,2,lamp);
-    const lift=.56*(1-Math.min(u/.35,1)**2),swing=Math.PI*.5*smooth(.393,.6,u);
+
+    const {lift,swing:panel,hook,lock}=deliveryPose(u),swing=Math.PI*.5*panel;
+    gl.uniform1f(gl.getUniformLocation(program,"hoist"),lift);
+    gl.uniform1f(gl.getUniformLocation(program,"doorAngle"),panel);
     const a=cos(swing),b=sin(swing);
     if(m>=60&&m<94){
       // Keep direct links under the viaduct before the detailed GLB arrives.
@@ -95,7 +172,6 @@ function initialize(canvas){
     }
     if(m<22){
     floor(0,-9,3.38,6.53,.009,[.11+.17*lift,.115+.17*lift,.15+.17*lift]);
-    floor(0,-4.4,2.8,.46,.012,[.19,.18,.23]);
     wall(0,lift,-12.22,2.89,2.45,dark);
     floor(0,-9.22,2.85,6,lift+.018,dark);
     floor(0,-9.22,2.93,6,lift+2.42,metal);
@@ -103,7 +179,7 @@ function initialize(canvas){
       const x=i*1.41;
       face([x,lift,-12.22],[x,lift,-6.2],[x,lift+2.42,-6.2],[x,lift+2.42,-12.22],[.22,.23,.29]);
       wall(x,lift,-6.14,.13,2.48,metal);wall(x*.932,lift+.08,-6.13,.027,2.29,lamp);
-      if(u<.5)face([x*.87,2.42+lift,-6.32],[x*.87+.022,2.42+lift,-6.32],[x*.41+.022,12,-6.32],[x*.41,12,-6.32],dark);
+      if(hook<1)wall(1.25*i,2.42+lift+(2.33-lift)*hook,-6.34,.029,(2.33-lift)*(1-hook),dark);
     }
     const hinge=(x,y,z)=>[x,lift+.026+y*a-z*b,-6.15+y*b+z*a];
     function door(x,y,width,height,z,col){
@@ -114,13 +190,13 @@ function initialize(canvas){
     for(let i=0;i<14;i++)door(0,.08+i*.165,2.57,.026,-.018,metal);
     for(const side of [-1,1]){
       door(side*1.04,.02,.04,2.22,.15,metal);
-      door(side*1.04,.69,.27-.18*smooth(.35,.404,u),.058,.18,metal);
+      door(side*1.04,.69,.27-.18*lock,.058,.18,metal);
     }
     for(let i=-1;i<=1;i++)face(hinge(.142*i-.12,1.15,.152),hinge(.142*i-.02,1.15,.152),hinge(.142*i+.12,1.49,.152),hinge(.142*i+.02,1.49,.152),pink);
-    if(u<.35)wall(0,lift,-6.1,2.73,.03,lamp);
-    if(u>.33&&u<.407)door(-1.27+2.54*smooth(.33,.407,u),.16,.045,2,.151,pink);
+    if(u<.45)wall(0,lift,-6.1,2.73,.03,lamp);
+    if(u>.437&&u<.501)door(-1.27+2.54*smooth(.437,.501,u),.16,.045,2,.151,pink);
     }
-    if(u>.393){
+    if(u>.49){
       floor(0,m,2.1,4.9,.015,[.14,.12,.16]);
       for(const {points,idx,id} of parts){
         const verts=points.map(([x,y,z])=>{
@@ -136,19 +212,23 @@ function initialize(canvas){
           let color=id===3?[.24,.25,.32]:[.065,.068,.106];
           if(!id){
             const ny=(q[2]-p[2])*(r[0]-p[0])-(q[0]-p[0])*(r[2]-p[2]);
-            const l=(.64+.35*ex)*(.72+.26*smooth(.13,.96,p[1])+.18*Math.sign(ny));
+            const l=(.64+.35*ex)*(.72+.21*smooth(.13,.96,p[1])+.061*Math.sign(ny));
             color=[l,.59*l,.79*l];
           }
           put(p,color);put(q,color);put(r,color);
         }
       }
       for(const side of [-1,1]){
-        wall(side*.168,.195,2.29+m,.28,.54,dark);
-        wall(side*.64,.637,2.118+m,.33,.041,lamp);
+        for(let i=0;i<10;i++){
+          const x=side*(.055+i*.03),z=2.385-.66*x*x;
+          const bottom=.218+.042*Math.abs(i-4.5)/4.5;
+          wall(x,bottom,z,.033,.704-bottom-.007*Math.abs(i-4.5),i%2?dark:[.065,.066,.08]);
+        }
+        for(const x of [.55,.72])wall(side*x,.643,2.37-x*.40,.12,.028,lamp);
       }
     }
     gl.bufferData(gl.ARRAY_BUFFER,arr.subarray(0,head),gl.DYNAMIC_DRAW);
-    gl.drawArrays(gl.TRIANGLES,0,head/6);
+    const begin=m<12?0:yard;gl.drawArrays(gl.TRIANGLES,begin/6,(head-begin)/6);
   }
   render.dispose=()=>{gl.deleteBuffer(buffer);gl.deleteProgram(program);canvas.width=canvas.height=1};
   return render;
