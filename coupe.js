@@ -33,11 +33,11 @@ export async function coupe(){
   const car = new T.Group(), wheels=[];
   const pink=new T.MeshPhysicalMaterial({color:0xffa4c6,metalness:.37,roughness:.224,clearcoat:.92,clearcoatRoughness:.098}), dark=std(0x161620,.32,.28);
   // The door highlight follows the polished shoulder crease in vehicle coordinates.
-  const arcDistance={value:-80};
+  const arcDistance={value:-80},hold={value:0};
   pink.onBeforeCompile=shader=>{
-    shader.uniforms.arcDistance=arcDistance;
+    shader.uniforms.arcDistance=arcDistance;shader.uniforms.hold=hold;
     shader.vertexShader="varying vec3 localPoint;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nlocalPoint=position;");
-    shader.fragmentShader="uniform float arcDistance; varying vec3 localPoint;\n"+shader.fragmentShader.replace("#include <opaque_fragment>",`
+    shader.fragmentShader="uniform float arcDistance,hold; varying vec3 localPoint;\n"+shader.fragmentShader.replace("#include <opaque_fragment>",`
       float z=localPoint.z;
       float mask=smoothstep(.71,.90,abs(localPoint.x))*(1.-smoothstep(1.25,1.92,abs(z)));
       float band=localPoint.y-(.833-.042*z+.018*z*z+.057*normal.y+.025*normal.x);
@@ -53,10 +53,14 @@ export async function coupe(){
       outgoingLight*=.55+.45*smoothstep(.15,.83,y);
       outgoingLight*=vec3(1.,.989,.986);
       outgoingLight=outgoingLight/(1.+max(outgoingLight-vec3(.69),vec3(0.))*.39);
+      float sweep=smoothstep(.03,.16,hold)*(1.-smoothstep(.88,1.,hold));
+      float ribbon=abs(z-.34-1.92*hold+.11*localPoint.x);
+      outgoingLight+=sweep*vec3(.46,.395,.33)*exp(-ribbon*6.)*smoothstep(.69,.86,y);
       float travel=z+arcDistance;
-      float aperture=smoothstep(-3.,0.,travel)*(1.-smoothstep(19.,22.,travel));
-      float rib=abs(mod(travel+3.,4.)-2.);
-      outgoingLight*=1.-aperture*(1.-smoothstep(.42,.91,rib))*vec3(.39,.36,.23);
+      float aperture=smoothstep(-3.,0.,travel)*(1.-smoothstep(22.,25.,travel));
+      float rib=abs(mod(travel-.16*localPoint.x+1.86,4.)-2.);
+      outgoingLight*=1.-aperture*(1.-smoothstep(.44,.8,rib))*vec3(.55,.48,.30);
+      outgoingLight*=mix(1.,.18,hold*(1.-smoothstep(2.03,3.,z+(1.-hold)*4.)));
       #include <opaque_fragment>
     `);
   };
@@ -68,6 +72,9 @@ export async function coupe(){
   const mats={4:trim,6:pink,7:pink,8:dark,9:dark,11:dark,12:dark,13:lens,16:std(0x939299,.8,.25),
     17:rear,23:pink,25:glass,27:led,28:pink,29:dark,30:pink,
     32:std(0xa02654,.32),33:std(0x252631,.77,.29),34:std(0x13131a,.025,.78)};
+  // Machined lips catch the moving sky even at small screen sizes.
+  mats[33].color.setHex(0x42424b);
+  mats[33].roughness=.235;
   // Rubber darkens towards the contact patch. Tread travels with the wheel.
   mats[34].onBeforeCompile=shader=>{
     shader.vertexShader="varying vec3 tyre;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\ntyre=position;");
@@ -146,6 +153,7 @@ export async function coupe(){
       car.add(lamp);
     }
   }
+  shadow(car,2.52,5.29,.006,.48,4.2);
   shadow(car,2.77,5.62,.005,.63,3.8);
   shadow(car,3.65,6.42,.003,.29,2.4);
   // Gloss black roof insert over the painted roof, following the original mesh.
@@ -159,7 +167,8 @@ export async function coupe(){
     const top=new T.BufferGeometry();top.setIndex(roof);top.setAttribute("color",g.attributes.color);top.setAttribute("position",v);top.setAttribute("normal",g.attributes.normal);
     const panel=new T.Mesh(top,trim);panel.position.y=.002;car.add(panel);
   }
-  return {car,drive(distance,curvature,turn,shade,brake,travel){
+  return {car,drive(distance,curvature,turn,shade,brake,travel,inside){
+    hold.value=inside;
     arcDistance.value=travel;
     for(const {hub,spin,x,z,radius} of wheels){
       hub.rotation.y=z>0?Math.atan2(wheelbase*curvature,1-x*curvature):0;

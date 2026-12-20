@@ -22,7 +22,7 @@ body{background:#ffeff5}
 .go-down{position:absolute;bottom:0;left:calc(50% - 25px);display:grid;place-items:center;width:50px;height:50px}
 .go-down .icon{width:26px;height:26px}
 .journey-stop:not(#overview){position:relative;padding:26px max(var(--gutter),calc((100vw - 1180px)/2)) 20px;background:var(--paper);border-radius:34px 34px 0 0;min-height:calc(100svh - var(--stage));overflow-anchor:none}
-.journey-stop:not(#overview):not(#achievements){margin-bottom:59svh;border-radius:32px}
+.journey-stop:not(#overview):not(#achievements){margin-bottom:0;border-radius:0;border-bottom:1px solid var(--line)}
 #plan .overview-details{display:block}
 #plan .guide-grid{grid-template-columns:repeat(2,1fr);margin:24px 0}
 #plan .guide-grid header{grid-column:1/-1}
@@ -54,7 +54,7 @@ body{background:#ffeff5}
 .coast[data-zone="0"] .still{left:69%;width:61%}
 }
 @media(max-width:700px){
-:root{--stage:min(29svh,62vw)}
+:root{--stage:min(32svh,72vw)}
 #overview{height:calc(100svh - 120px - env(safe-area-inset-bottom));min-height:466px}
 .training-poster{justify-content:flex-start;align-items:center;padding-top:calc(11svh + env(safe-area-inset-top))}
 .poster-copy{width:100%}
@@ -62,7 +62,7 @@ body{background:#ffeff5}
 .poster-start{margin-top:17px}
 .go-down{bottom:8px}
 .journey-stop:not(#overview){padding-top:17px}
-.journey-stop:not(#overview):not(#achievements){border-radius:24px}
+#plan.journey-stop:not(#overview){border-radius:24px 24px 0 0}
 #plan .guide-grid{grid-template-columns:1fr}
 #plan .section-head{min-height:32px}
 #plan .section-head h2{font-size:24px}
@@ -88,3 +88,21 @@ body{background:#ffeff5}
 
 
 @media(min-width:701px){#overview{background:linear-gradient(90deg,#fffbfdeb 0%,#fffbfdd8 25%,transparent 40%),linear-gradient(#fffbfdcd,transparent 30%)}}
+
+.coast.reading{z-index:3;clip-path:inset(0 0 calc(100% - var(--stage)) 0)}
+.coast.reading canvas{height:var(--stage)}
+.coast.reading::after{content:"";position:absolute;inset:calc(var(--stage) - 6px) 0 auto;height:6px;background:linear-gradient(#fff9, #d6d2cf 32%,#b1afb4 44%,#777580)}
+.coast.delivery[data-zone="0"] .still{background-image:url(assets/pier.webp)}
+.journey-stop:not(#overview){border-radius:0}
+.exercise,.core-card,.day-card,.metric-card,.progress-card{transform-origin:50% 100%}
+.core-intro{padding:0;margin-bottom:16px}
+.core-intro h1{font-size:clamp(25px,6.6vw,36px);letter-spacing:-.05em}
+.core-note>p:first-child{margin:0 0 16px}
+.core-card .core-text{row-gap:10px}
+.core-card ul{line-height:1.41}
+.core-card .core-check{flex:1 0 100%}
+@media(max-width:700px){
+.core-card h2{font-size:23px}
+.core-intro .eyebrow{font-size:12px}
+.core-card ul li+li{margin-top:5px}
+}

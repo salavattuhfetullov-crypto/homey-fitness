@@ -1,6 +1,6 @@
 import { weightSeries, renderWeightTrends } from "./charts.js?v=homey-3";
 import { achievementStats, awards, awardDetails, renderAchievements, renderAchievementTeaser } from "./achievements.js?v=homey-5";
-import { inset, requestFrame } from "./route.js?v=coast-2";
+import { inset, requestFrame, invalidate, zoneAt, pinRoute, releaseRoute } from "./route.js?v=coast-2";
 
 import { days } from "./plan.js";
 import { dateKey, scheduledDay, nextTraining, displayDate, weekDates } from "./calendar.js";
@@ -336,7 +336,7 @@ function renderCore() {
   return `<section class="page-intro core-intro">
     <span class="eyebrow with-dot">Дополнительная тренировка · ${displayDate(today)}</span>
     <h1>Упражнения на кор</h1>
-    <p>Начни с одного круга 1–2 раза в неделю. Если техника остаётся уверенной, можно добавить второй. Спокойно дыши и отдыхай между упражнениями столько, сколько нужно.</p>
+
   </section>
   <div class="core-grid">${coreExercises.map((exercise, i) => {
     const marked = Boolean(entryFor().core[exercise.key]);
@@ -349,6 +349,7 @@ function renderCore() {
     </article>`;
   }).join("")}</div>
   <aside class="progress-card core-note" data-reveal>
+    <p>Начни с одного круга 1–2 раза в неделю. Если техника остаётся уверенной, можно добавить второй. Спокойно дыши и отдыхай между упражнениями столько, сколько нужно.</p>
     <span class="eyebrow">Что дают упражнения</span>
     <h2>Сильный и устойчивый корпус</h2>
     <p>Этот блок тренирует мышцы живота и контроль корпуса. Упражнения на пресс сами по себе не убирают жир в области живота. <a href="https://pubmed.ncbi.nlm.nih.gov/21804427/" target="_blank" rel="noopener noreferrer">Исследование</a>.</p>
@@ -438,9 +439,7 @@ function trackNavigation() {
   if (navFrame) return;
   navFrame = requestAnimationFrame(() => {
     navFrame = 0;
-    const line = inset()+42;
-    const visible = sections.findLast((id) => document.getElementById(id)?.getBoundingClientRect().top <= line);
-    const section=visible ?? "overview";
+    const section=sections[zoneAt(scrollY+2)];
     setNavigation(section);
     const hash=section==="plan" && activeDay ? urlFor(activeDay) : "#"+section;
     if(location.hash!==hash)history.replaceState(null,"",hash);
@@ -465,11 +464,12 @@ function updateSections(){
   requestFrame();
 }
 function collapse(restore){
+  releaseRoute();
   const pos=returnPoint;
   const old=activeDay;
   activeDay=null;returnPoint=null;
   document.body.dataset.route="overview";
-  $("#day-drawer")?.remove();
+  $("#day-drawer")?.remove();invalidate();
   $(".overview-details").outerHTML=renderPlan();
   updateSections();
   if(restore){
@@ -481,6 +481,7 @@ function collapse(restore){
   }
 }
 function expand(day){
+  const pin=pinRoute();
   if(!activeDay){
     const r=$("#plan").getBoundingClientRect();
     returnPoint=r.top<innerHeight && r.bottom>inset() && scrollY>0 ? scrollY : null;
@@ -496,7 +497,7 @@ function expand(day){
   }
   document.body.dataset.route="workout";
   paintTimer();setNavigation("plan");
-  goTo(drawer);
+  goTo(drawer);pin();
   if(timerFocusRequested){timerFocusRequested=false;requestAnimationFrame(focusTimer)}
 }
 function navigateToRoute(){
@@ -506,6 +507,7 @@ function navigateToRoute(){
   const id=hash.slice(1);
   if(!sections.includes(id))return;
   if(activeDay)collapse(false);
+  releaseRoute();
   goTo(document.getElementById(id));
 }
 function render(navigate=false){
@@ -513,7 +515,7 @@ function render(navigate=false){
   activeDay=null;returnPoint=null;
   document.body.dataset.route="overview";
   $("#today-label").textContent=displayDate(today);
-  app.innerHTML=renderJourney();
+  app.innerHTML=renderJourney();invalidate();
   syncMotion();updateRail();paintTimer();
   if(navigate)navigateToRoute();
   else {
