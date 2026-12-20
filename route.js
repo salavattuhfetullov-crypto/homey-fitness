@@ -3,12 +3,40 @@ const app=document.querySelector("#app"), gauge=stage.querySelector(".frame-heig
 const media=matchMedia("(prefers-reduced-motion: reduce)");
 const clamp=t=>Math.max(0,Math.min(1,t));
 const mix=(a,b,t)=>a+(b-a)*t;
-let drive,loading=false,raf=0,last="",previous=0,braking=0;
-let layout,dirty=true,anchor=null,leaving=null,delivery=false,lastTick=null,elapsed=0;
-const key="homey.pier.delivery.v1";
-try{delivery=!media.matches && ["","#overview"].includes(location.hash) && !sessionStorage.getItem(key)}
-catch{}
-stage.classList.toggle("delivery",delivery);
+import {measurePanels} from "./panels.js";
+import {preview,disposePreview} from "./entry.js";
+const smooth=(a,b,x)=>{const u=clamp((x-a)/(b-a));return u*u*(3-2*u)};
+const rail=document.querySelector(".city-line");
+let drive,loading=false,raf=0,last="",layout,dirty=true,anchor=null,leaving=null,edge=null;
+// The last 40% of the delivery is the first nine metres of travel.
+// Each crossing has a fixed physical location even if the instructions wrap.
+export function trip(phase,entry,top,panels,stops){
+  if(phase<1){
+    const t=Math.max(0,(phase-.52)/.48);
+    return {m:entry<1?-9+9*Math.max(0,(entry-.6)/.4)**1.35:40*t*(1.15-.15*t)};
+  }
+  if(phase<2){
+    const a=phase-1;
+    return {m:40+28*(a*.73+.27*smooth(.76,1,a))};
+  }
+  if(phase<3){
+    let prev=stops[2],d=68;
+    for(const [i,{from,to}] of panels.transitions.entries()){
+      const at=69.98+i*6.4;
+      if(top<from){
+        const p=clamp((top-prev)/Math.max(1,from-prev));
+        return {m:mix(d,at-.39,p),post:at};
+      }
+      if(top<=to)return {m:at+((top-from)/(to-from)-.5)*.78,post:at};
+      d=at+.39;prev=to;
+    }
+    const a=clamp((top-prev)/Math.max(1,stops[3]-prev));
+    return {m:mix(d,142.9,.205*a+.795*smooth(.5,1,a))};
+  }
+  const a=phase%1;
+  if(phase<4)return {m:142.9+23.1*a};
+  return {m:phase>=5?208:166+42*a*(1+a-a*a)};
+}
 export const inset=()=>dirty||!layout?gauge.offsetHeight:layout.y;
 export const requestFrame=()=>{if(!raf&&!document.hidden)raf=requestAnimationFrame(paint)};
 export function invalidate(){dirty=true;requestFrame()}
@@ -17,16 +45,17 @@ export function invalidate(){dirty=true;requestFrame()}
 // native scroll handler has to query each card on every animation frame.
 function measure(){
   const y=gauge.offsetHeight,w=stage.clientWidth,h=stage.clientHeight;
+  const panels=measurePanels(y,w,h);
   const top=scrollY, abs=el=>el.getBoundingClientRect().top+top;
   const sections=[...app.querySelectorAll(".journey-stop")];
   const stops=sections.map((el,i)=>i?Math.round(abs(el)-y):0);
   stops.push(document.documentElement.scrollHeight-innerHeight);
-  const items=[...app.querySelectorAll(".core-card,.exercise,.progress-card,.day-card,.metric-card")].map(el=>{
+  const items=[...app.querySelectorAll(".exercise,.progress-card,.day-card,.metric-card")].map(el=>{
     const r=el.getBoundingClientRect();
     return {el,end:top+r.bottom-y-(el.matches('.exercise')?58:0)};
   });
   const button=abs(app.querySelector(".poster-start"))+app.querySelector(".poster-start").offsetHeight;
-  layout={w,h,y,stops,items,button,arrow:app.querySelector(".go-down")};
+  layout={w,h,y,panels,sections,stops,items,button,arrow:app.querySelector(".go-down")};
   dirty=false;
 }
 export function zoneAt(top){
@@ -64,12 +93,12 @@ async function load(){
   loading=true;
   try{
     drive=await (await import("./coast.js")).makeDrive(canvas);
-    requestFrame();
+    last="";requestFrame();
   }catch(e){fallback(e)}
 }
 function fallback(e){
-  drive=null;delivery=false;stage.classList.remove("ready","delivery");document.documentElement.dataset.webgl="fallback";
-  console.warn("Using static coast",e);
+  drive=null;stage.classList.remove("ready","delivery");document.documentElement.dataset.webgl="fallback";
+  console.warn("Using static city",e);
 }
 function paint(now){
   raf=0;
@@ -77,61 +106,68 @@ function paint(now){
   const top=Math.max(0,scrollY),phase=position(top);
   const {w,h,y,stops,arrow,items,button}=layout;
   const reading=top>=stops[1];
+  const entry=clamp(phase/.52);
+  const journey=trip(phase,entry,top,layout.panels,stops);
+  const m=journey.m;
   let center=y*.51;
   if(!reading){
-    const hero=stops[1]+y-top;
-    center=(w>700?.55:.69)*hero;
-    if(w<=700)center=Math.min(hero-.22*w,Math.max(center,button-top+.28*w));
-    center=Math.max(y*.51,center-(w<=700?.18:.01)*y*top/stops[1]);
+    const landing=w>700?.52*h:Math.max(h*.605,button+.375*w);
+    const u=clamp(top/stops[1]);
+    center=mix(landing,y*.51,.42*u+.58*smooth(.28,1,u));
+    center=Math.min(center,stops[1]+y-top-w*.18);
   }
+  for(let i=1;i<5;i++){
+    const clip=Math.max(0,top-stops[i]);
+    const el=layout.sections[i];
+    if(clip>stops[i+1]-stops[i]&&i<4)el.style.clipPath="inset(100% 0 0)";
+    else el.style.clipPath=clip?"inset("+clip+"px 0 0)":"none";
+  }
+  const route=phase<.52 ? .22*entry : phase<1 ? .22+.78*m/40
+    :phase<2 ? 1+(m-40)/28 : phase<3 ? 2+(m-68)/74.9
+    :phase<4 ? 3+(m-142.9)/23.1 : 4;
+  rail.style.setProperty("--travel",clamp(route/4)*100+"%");
+  stage.dataset.entry=entry.toFixed(5);
+  stage.dataset.phase=phase.toFixed(5);
+  stage.dataset.metres=m.toFixed(4);
   const done=media.matches?null:items.find(o=>o.end>=top && o.end<top+65);
   if(leaving && done!==leaving)leaving.el.style.removeProperty("scale");
   if(done)done.el.style.scale=String(.98+.02*(done.end-top)/65);
   leaving=done;
   const zone=String(Math.min(4,Math.floor(phase+.17)));
   if(stage.dataset.zone!==zone)stage.dataset.zone=zone;
-  stage.classList.toggle('delivery',delivery&&top===0);
+
   stage.classList.toggle("reading",reading);
   arrow.style.visibility=phase<.22?"visible":"hidden";
   if(!drive||media.matches){
     stage.style.setProperty("--cy",center+"px");
     stage.classList.remove("ready");
     if(media.matches)document.documentElement.dataset.webgl="static";
+    const quick=!media.matches&&document.documentElement.dataset.webgl!=="fallback";
+    stage.classList.toggle("quick",quick);
+    if(quick)preview(w,h,center,entry,m);
+    layout.panels.update(top,null);
     return;
   }
-  if(lastTick===null && delivery){
-    delivery=top===0;
-    lastTick=now;
-    if(delivery)try{sessionStorage.setItem(key,"1")}catch{}
-  }
-  if(phase>=4.99995&&previous<4.99995)braking=now;
-  previous=phase;
-  const pulse=phase>=4.99995&&braking?clamp(1-(now-braking)/740):0;
-  // First-frame shader compilation may exceed the duration of a door
-  // swing. Count displayed time, and let an early swipe take precedence.
-  if(delivery&&elapsed<1050){
-    elapsed=Math.min(1050,Math.max(phase*12000,elapsed+Math.min(54,now-lastTick)));
-    lastTick=now;
-  }
-  const opening=delivery?elapsed/1050:1;
-  const signature=[phase,center,w,h,pulse,opening,delivery].join("/");
+  const signature=[m,journey.post,center,w,h,entry].join("/");
   if(signature!==last||!stage.classList.contains("ready")){
     try{
-      const metres=drive(phase,center,w,reading?y:h,pulse,delivery,opening);
-      stage.classList.add("ready");document.documentElement.dataset.webgl="ready";last=signature;
-      stage.dataset.phase=phase.toFixed(5);
-      stage.dataset.metres=metres.toFixed(4);
-    }catch(e){fallback(e);return}
+      edge=drive(journey,center,w,h,entry);
+      disposePreview();stage.classList.add("ready");stage.classList.remove("quick");
+      document.documentElement.dataset.webgl="ready";last=signature;
+    }catch(e){fallback(e);requestFrame();return}
   }
-  if(pulse||opening<1)requestFrame();
+  layout.panels.update(top,edge);
 }
-media.addEventListener("change",()=>{delivery=false;stage.classList.remove("delivery");requestFrame();load()});
+media.addEventListener("change",()=>{invalidate();load()});
 canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();fallback(e)});
 canvas.addEventListener("webglcontextrestored",()=>{loading=false;load()});
 window.addEventListener("resize",()=>{
   if(layout&&!dirty&&scrollY>0)pinRoute()();else invalidate();
 },{passive:true});
-document.addEventListener("visibilitychange",requestFrame);
+// Do not reset the road, animation, or expanded day on tab/app switches.
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){last="";invalidate()}});
+window.addEventListener("pageshow",()=>{last="";invalidate()});
+document.fonts.ready.then(invalidate);
 new ResizeObserver(invalidate).observe(app);
 window.addEventListener("scroll",requestFrame,{passive:true});
 function bindMotion(){

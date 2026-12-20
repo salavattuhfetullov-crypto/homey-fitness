@@ -58,6 +58,15 @@ export async function coupe(){
       outgoingLight+=sweep*vec3(.46,.395,.33)*exp(-ribbon*6.)*smoothstep(.69,.86,y);
       float travel=z+arcDistance;
       float aperture=smoothstep(-3.,0.,travel)*(1.-smoothstep(22.,25.,travel));
+      // Reflected showroom panes arrive in the same order as the shop
+      // mullions. A second, narrower strip catches the curved waistline.
+      float store = mod(travel + .46*y + .38*normal.y + .14*normal.x + .26,3.8);
+      float windowSpan=1.-smoothstep(.42,.93,abs(store-1.9));
+      float mullion=1.-smoothstep(.032,.16,abs(store-1.9));
+      float door=mask*smoothstep(.22,.38,y)*(1.-smoothstep(.87,.98,y));
+      float glow=door*(1.-hold)*(.64+.36*aperture);
+      outgoingLight+=glow*vec3(.29,.181,.1)*(windowSpan*.48+mullion*.54);
+      outgoingLight+=glow*vec3(.3,.275,.24)*exp(-abs(band+.10)*52.)*windowSpan;
       float rib=abs(mod(travel-.16*localPoint.x+1.86,4.)-2.);
       outgoingLight*=1.-aperture*(1.-smoothstep(.44,.8,rib))*vec3(.55,.48,.30);
       outgoingLight*=mix(1.,.18,hold*(1.-smoothstep(2.03,3.,z+(1.-hold)*4.)));
@@ -65,6 +74,18 @@ export async function coupe(){
     `);
   };
   const glass=std(0x070b16,.72,.095), trim=std(0x18161b,.65,.26);
+  glass.onBeforeCompile=shader=>{
+    shader.uniforms.streetS=arcDistance;
+    shader.vertexShader="varying vec3 panePt;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\npanePt=position;");
+    shader.fragmentShader="varying vec3 panePt;uniform float streetS;\n"+shader.fragmentShader.replace("#include <opaque_fragment>",`
+      float rz=streetS+panePt.z+.65*normal.y-.45*normal.x;
+      float side=smoothstep(.59,.82,abs(panePt.x));
+      float windowStripe=1.-smoothstep(.08,.38,abs(mod(rz,3.8)-1.9));
+      float edge=1.-smoothstep(.025,.079,abs(mod(rz+.5,1.9)-.95));
+      outgoingLight+=side*(vec3(.041,.032,.026)*windowStripe+vec3(.052,.046,.039)*edge);
+      #include <opaque_fragment>
+    `);
+  };
   const rear=std(0x9b0017,.18,.21); rear.emissive.set(0xff082e);
   const led = new T.MeshBasicMaterial({color:0xffffff});
   const lens = std(0x13182a,.3,.085);

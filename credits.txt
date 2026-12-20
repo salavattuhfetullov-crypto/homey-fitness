@@ -6,6 +6,7 @@ Creative Commons Attribution 4.0 International — https://creativecommons.org/l
 Web derivative via https://github.com/lukaizj/car-mod-saas/blob/main/public/models/ATTRIBUTION.md
 Meshopt compression, resized WebP textures and removal of unused interior meshes.
 In-app adaptation: material and lighting changes, wheel separation, steering, rotation, roof and shadows.
+The embedded startup geometry in city-lod.js is a simplified derivative of this same model.
 Meshoptimizer by Arseny Kapoulkine (MIT), assets/vendor/three/meshopt-license.txt
 Three.js, Motion (MIT), Inter (OFL).
 

@@ -1,0 +1,42 @@
+body{background:#31303b}
+.coast{background:linear-gradient(#e1e5f4,#fcdedb 46%,#505058 49%,#32323c)}
+.coast #preview{display:none;position:absolute;inset:0;pointer-events:none}
+.coast.quick #preview{display:block;opacity:1}
+.coast.quick .still{display:none}
+#overview{height:calc(138svh);background:linear-gradient(#fff9f9 0%,#fff5f5ee 12%,#fff5f5db 21%,transparent 34%)}
+#overview .training-poster{align-items:flex-start;padding-top:10.4svh}
+#overview .go-down{bottom:auto;top:calc(100svh - 128px - env(safe-area-inset-bottom));color:white;filter:drop-shadow(0 1px 5px #242434)}
+#app .journey-stop:not(#overview){isolation:isolate}
+.site-footer{border-radius:24px 24px 0 0;margin:0 12px}
+#app :is(.core-grid,.exercise,.core-card,.day-card,.metric-card,.progress-card,.drawer-head,.step-link){animation:none;transition-property:background-color,border-color,color}
+@media(min-width:701px){
+ #overview{background:linear-gradient(90deg,#fffbfdeb 0%,#fffbfdd8 25%,transparent 56%),linear-gradient(#fffbfdcd,transparent 30%)}
+ #overview .training-poster{padding-top:27svh}
+}
+@media(max-width:700px){
+ .mobile-nav.nav{grid-template-columns:repeat(5,minmax(0,1fr));gap:0;inset:auto 0 0;padding:13px 0 calc(4px + env(safe-area-inset-bottom));border:none;box-shadow:0 -4px 20px #11172725}
+ .mobile-nav.nav a{font-size:clamp(10px,2.7vw,12px);min-height:48px;line-height:1.2}
+ .mobile-nav.nav a .icon{width:21px;height:21px}
+ .city-line{position:absolute;top:9px;left:10%;width:80%;height:2px;background:#dacecf;display:flex;justify-content:space-between;align-items:center}
+ .city-line:before,.city-line:after{content:"";position:absolute;background:var(--berry)}
+ .city-line:before{width:var(--travel,0%);height:100%}
+ .city-line:after{width:9px;height:9px;box-shadow:0 0 0 2px #fff;left:var(--travel,0%);transform:translateX(-50%);border-radius:50%}
+ .city-line i{position:relative;width:6px;height:6px;border-radius:50%;background:#a99aa1}
+ .city-line i:first-child{margin-left:-3px}
+ .city-line i:last-child{margin-right:-3px}
+ #app .journey-stop{scroll-margin:0}
+ .timer-dock{bottom:calc(73px + env(safe-area-inset-bottom))}
+}
+@media(max-height:740px) and (max-width:700px){
+ #overview .training-poster{padding-top:9svh}
+ #overview{background:linear-gradient(#fff8f8 0%,#fff7f7ee 14%,#fff4f4cf 21%,transparent 33%)}
+}
+@media(prefers-reduced-motion:reduce){
+ #overview{height:100svh}
+ .city-line:after{display:none}
+}
+
+/* Keep the CTA above the cargo and leave room for the bottom safe area. */
+#app .achievement-intro{margin-top:14px}
+#app :is(.guide-grid,.exercise-panel) .section-head{box-shadow:0 6px 21px -12px #11172755}
+@media(min-width:701px){.coast .still{max-height:100svh}}

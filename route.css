@@ -89,10 +89,6 @@ body{background:#ffeff5}
 
 @media(min-width:701px){#overview{background:linear-gradient(90deg,#fffbfdeb 0%,#fffbfdd8 25%,transparent 40%),linear-gradient(#fffbfdcd,transparent 30%)}}
 
-.coast.reading{z-index:3;clip-path:inset(0 0 calc(100% - var(--stage)) 0)}
-.coast.reading canvas{height:var(--stage)}
-.coast.reading::after{content:"";position:absolute;inset:calc(var(--stage) - 6px) 0 auto;height:6px;background:linear-gradient(#fff9, #d6d2cf 32%,#b1afb4 44%,#777580)}
-.coast.delivery[data-zone="0"] .still{background-image:url(assets/pier.webp)}
 .journey-stop:not(#overview){border-radius:0}
 .exercise,.core-card,.day-card,.metric-card,.progress-card{transform-origin:50% 100%}
 .core-intro{padding:0;margin-bottom:16px}

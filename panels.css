@@ -1,0 +1,142 @@
+/* The city remains visible on both sides of the reading surfaces. */
+#app .journey-stop:not(#overview){
+  --matte:#fffdfc;
+  --city-shadow:0 6px 21px -12px #11172755;
+  padding-inline:max(clamp(12px,4vw,36px),calc((100vw - 1060px)/2));
+  padding-block:14px 28px;
+  background:none;
+  border:none;
+  border-radius:0;
+}
+#app :is(.overview-details,.exercise-panel,.day-grid,.exercise-list,.workout-grid,.core-grid,.guide-grid){background:none}
+#app :is(.day-card,.guide-card,.week-panel,.timer-card,.workout-status,.exercise,.core-card,.progress-card,.metric-card,.achievement-stat,.award-card,.achievement-teaser,.journal-nav){
+  box-shadow:var(--city-shadow);
+}
+#app :is(.day-card,.guide-card,.week-panel,.workout-status,.exercise,.core-card,.progress-card,.metric-card){
+  background:var(--matte);
+}
+#app .day-card[aria-expanded=true]{background:#ffedf3}
+#app :is(.section-head,.page-intro,.achievement-intro,.drawer-head){
+  border-radius:17px;
+  background:var(--matte);
+  padding:13px 16px;
+  box-shadow:var(--city-shadow);
+}
+#app .drawer-head{top:var(--stage);padding:8px 10px 8px 15px}
+#app .section-head h2{letter-spacing:-.048em}
+#app .exercise-panel .section-head{padding-block:7px;gap:6px}
+#app .exercise-panel .section-head .button{min-height:44px}
+#app .step-link{padding:7px 16px;border-radius:26px;background:var(--matte);box-shadow:var(--city-shadow);margin-top:12px}
+#app .journal-nav{background:#f6edef}
+#app .journey-stop .core-intro{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:3px 8px;
+  padding:11px 16px;
+  margin-bottom:12px;
+}
+#core .core-intro h1{
+  font-size:clamp(18px,4.7vw,23px);
+  font-weight:710;
+  line-height:1.2;
+  margin:0;
+}
+#core .core-intro time{
+  display:flex;
+  align-items:center;
+  gap:5px;
+  color:var(--berry);
+  font-size:13px;
+  font-weight:600;
+}
+.core-intro .icon{width:15px;height:15px}
+.core-rail{position:relative}
+.core-rail.travelling{overflow:clip}
+.core-rail.travelling .core-grid{
+  display:block;
+  position:sticky;
+  top:calc(var(--stage) + 8px);
+}
+.core-rail.travelling .core-card{
+  position:absolute;
+  inset:0 0 auto;
+  margin:0;
+  animation:none;
+  transition:none;
+}
+#core .core-card{
+  border-radius:22px;
+  padding:clamp(16px,4.7vw,26px);
+  border:1px solid #fff;
+}
+#core .core-card .core-text{gap:11px 9px}
+#core .core-card h2{
+  font-weight:755;
+  letter-spacing:-.055em;
+  font-size:clamp(24px,6.8vw,33px);
+  line-height:1.08;
+}
+#core .core-number{
+  display:grid;
+  place-items:center;
+  min-width:27px;
+  height:24px;
+  padding:0 6px;
+  border-radius:7px;
+  background:#fae3ec;
+  color:#91204f;
+  font-size:13px;
+  font-weight:750;
+  font-variant-numeric:tabular-nums;
+}
+#core .core-dose{font-size:clamp(13px,3.55vw,16px);font-weight:620;letter-spacing:-.021em}
+#core .core-card ul{
+  line-height:1.39;
+  font-size:clamp(16px,4vw,18px);
+  color:#362f34;
+  margin:1px 0;
+  padding:11px 0 0 1.28em;
+  border-top:1px solid #eae6e8;
+}
+#core .core-card li+li{margin-top:7px}
+#core .core-card li::marker{font-size:.92em;color:var(--berry)}
+#core .core-card .core-check{
+  background:#f9e6ef;
+  color:#902052;
+  border:0;
+  border-radius:14px;
+  min-height:48px;
+  font-size:16px;
+  margin-top:3px;
+  letter-spacing:-.025em;
+}
+#core .core-card .core-check[aria-pressed=true]{color:white;background:#9c2156}
+#core .core-card .core-check:focus-visible{outline:2px solid #87214e;outline-offset:3px}
+#core .core-card .core-check .icon{stroke-width:2.6}
+@media(max-width:700px){
+  #app :is(.page-intro:not(.core-intro),.achievement-intro) h1{font-size:28px}
+  #app .exercise-panel .section-head h2{font-size:21px}
+  #app .drawer-head strong{font-size:19px}
+  #app .drawer-head{border-radius:16px}
+  #app .exercise-panel .section-head{margin-bottom:10px}
+  #app .exercise-panel .section-head .button{padding-inline:10px}
+  #app .day-grid{gap:12px}
+  #app .exercise-list{gap:14px}
+  #app .day-card{padding:15px 13px}
+  #plan .section-head h2{font-size:clamp(20px,5.55vw,23px)}
+  #plan .section-meta{font-size:12px}
+}
+@media(max-width:380px),(max-height:765px){
+  #core .core-card{padding:14px}
+  #core .core-card .core-text{row-gap:8px}
+  #core .core-card h2{font-size:23px}
+  #core .core-card ul{line-height:1.35;font-size:15px;padding-top:8px}
+  #core .core-card li+li{margin-top:5px}
+  #core .core-card .core-check{min-height:45px}
+  #app .journey-stop .core-intro{padding:10px 14px}
+  #core .core-intro time{font-size:12px}
+  #core .core-dose{font-size:13px}
+  #app .exercise-panel .section-head h2{font-size:19px}
+}

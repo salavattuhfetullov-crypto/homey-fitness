@@ -334,11 +334,10 @@ const activityDates = () => Object.keys(journal.entries).filter((key) => hasReco
 
 function renderCore() {
   return `<section class="page-intro core-intro">
-    <span class="eyebrow with-dot">Дополнительная тренировка · ${displayDate(today)}</span>
     <h1>Упражнения на кор</h1>
-
+    <time datetime="${today}">${icon("calendar")} ${displayDate(today,{day:"numeric",month:"long"})}</time>
   </section>
-  <div class="core-grid">${coreExercises.map((exercise, i) => {
+  <div class="core-rail"><div class="core-grid">${coreExercises.map((exercise, i) => {
     const marked = Boolean(entryFor().core[exercise.key]);
     return `<article class="core-card" data-reveal style="--reveal-order:${i}">
       <div class="core-text"><span class="core-number">0${i + 1}</span>
@@ -347,7 +346,7 @@ function renderCore() {
       <ul>${exercise.cues.map((cue) => `<li>${cue}</li>`).join("")}</ul>
       <button class="button ghost core-check" type="button" data-core="${exercise.key}" aria-pressed="${marked}" aria-label="Отметить упражнение: ${exercise.name}">${icon("check")} <span>${marked ? "Выполнено" : "Отметить"}</span></button></div>
     </article>`;
-  }).join("")}</div>
+  }).join("")}</div></div>
   <aside class="progress-card core-note" data-reveal>
     <p>Начни с одного круга 1–2 раза в неделю. Если техника остаётся уверенной, можно добавить второй. Спокойно дыши и отдыхай между упражнениями столько, сколько нужно.</p>
     <span class="eyebrow">Что дают упражнения</span>
@@ -430,7 +429,7 @@ function setNavigation(section) {
   document.body.style.setProperty("--mobile-tab", ["overview", "workout", "core", "progress"].indexOf(tab));
   $("#page-label").textContent = sectionLabels[section];
   for (const link of document.querySelectorAll(".nav a")) {
-    if (link.dataset.main === tab) link.setAttribute("aria-current", "page");
+    if (link.dataset.main === (section==="achievements" && link.closest(".mobile-nav") ? section : tab)) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
 }
