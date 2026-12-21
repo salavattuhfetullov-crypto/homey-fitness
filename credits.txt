@@ -8,6 +8,8 @@ Web derivative via https://github.com/lukaizj/car-mod-saas/blob/main/public/mode
 Meshopt compression, resized WebP textures and removal of unused interior meshes.
 In-app adaptation: material and lighting changes, wheel separation, steering, rotation, roof and shadows.
 The embedded startup geometry in city-lod.js is a simplified derivative of this same model.
+m4-drive-v1.bin reuses the full mesh, vertex colours and textures with lossless compression.
+sunset-pmrem-v1.bin stores prefiltered Venice Sunset lighting from Three.js PMREMGenerator.
 Meshoptimizer by Arseny Kapoulkine (MIT), assets/vendor/three/meshopt-license.txt
 Three.js, Motion (MIT), Inter (OFL).
 

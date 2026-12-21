@@ -1,3 +1,4 @@
+import {cachedCar} from "./drive-cache.js";
 import * as T from "./assets/vendor/three/three.module.min.js";
 import { GLTFLoader } from "./assets/vendor/three/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "./assets/vendor/three/meshopt.js";
@@ -23,11 +24,48 @@ function shadow(base,w,h,y,alpha,sharpness){
   const o = new T.Mesh(g,m);
   o.rotation.x=-Math.PI/2;o.position.y=y;o.renderOrder=-2;base.add(o);
 }
+// Two long side tracks have bounded viewpoints in car space. Reject only
+// triangles facing away from EVERY eye inside the respective camera box.
+// Do not change the order, normals, precision or triangulation of survivors.
+// Use the original index outside these boxes and on all animated wheels.
+function trackFaces(car){
+  const sections=[[8.65,1.62,.15],[6.22,1.1,-5.04]];
+  const lists=[];
+  for(const mesh of car.children){
+    const g=mesh.geometry,mat=mesh.material;
+    if(!g?.index||g.index.count<2400||mat.side!==T.FrontSide||mat.transparent||mesh.position.y!==0)continue;
+    const raw=g.index.array,v=g.attributes.position.array;
+    const indices=sections.map(([x,y,z])=>{
+      const dst=new raw.constructor(raw.length);
+      let n=0;
+      for(let j=0;j<raw.length;j+=3){
+        const i0=raw[j]*3,i1=raw[j+1]*3,i2=raw[j+2]*3;
+        const a=v[i0],b=v[i0+1],c=v[i0+2];
+        const e=v[i1]-a,f=v[i1+1]-b,h=v[i1+2]-c;
+        const u=v[i2]-a,k=v[i2+1]-b,l=v[i2+2]-c;
+        const nx=f*l-h*k,ny=h*u-e*l,nz=e*k-f*u;
+        const dot=nx*(x-a)+ny*(y-b)+nz*(z-c);
+        if(dot+1.12*(Math.abs(nx)+Math.abs(nz))+.15*Math.abs(ny)<-1e-7)continue;
+        dst[n++]=raw[j];dst[n++]=raw[j+1];dst[n++]=raw[j+2];
+      }
+      return new T.BufferAttribute(dst.slice(0,n),1);
+    });
+    lists.push([g,g.index,...indices]);
+  }
+  let last=0;
+  return (x,y,z)=>{
+    const mode=sections.findIndex(([a,b,c])=>Math.abs(x-a)<1.07&&Math.abs(y-b)<.12&&Math.abs(z-c)<1.07)+1;
+    if(mode===last)return;
+    for(const entry of lists)entry[0].setIndex(entry[mode+1]);
+    last=mode;
+  };
+}
+
 export async function coupe(){
-  const [{scene},occlusion]=await Promise.all([
+  const [{scene},occlusion]=await cachedCar(new GLTFLoader()).catch(()=>Promise.all([
     new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(new URL('assets/m4-road.glb',import.meta.url).href),
     fetch(new URL("assets/m4-occlusion.bin",import.meta.url)).then(r=>r.ok?r.arrayBuffer():null).then(b=>new Uint8Array(b)).catch(()=>null)
-  ]);
+  ]));
   let cursor=0;
   scene.updateMatrixWorld(true);
   const car = new T.Group(), wheels=[];
@@ -192,7 +230,7 @@ export async function coupe(){
     const top=new T.BufferGeometry();top.setIndex(roof);top.setAttribute("color",g.attributes.color);top.setAttribute("position",v);top.setAttribute("normal",g.attributes.normal);
     const panel=new T.Mesh(top,trim);panel.position.y=.002;car.add(panel);
   }
-  return {car,drive(distance,curvature,turn,shade,brake,travel,inside,opening,postOffset){
+  return {car,selectFaces:trackFaces(car),drive(distance,curvature,turn,shade,brake,travel,inside,opening,postOffset){
     release.value=T.MathUtils.smoothstep(opening,.584,.722); shopPass.value=postOffset;
     hold.value=inside;
     arcDistance.value=travel;

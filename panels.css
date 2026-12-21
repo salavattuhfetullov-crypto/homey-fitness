@@ -234,3 +234,9 @@
   #core .core-dose{font-size:13px}
   #app .exercise-panel .section-head h2{font-size:19px}
 }
+
+/* Keep the visible moving sheets in independent compositor layers. */
+.coast[data-zone="1"] ~ .layout .travelling .day-sheet:not([style*="pointer-events: none"]),
+.coast[data-zone="2"] ~ .layout .travelling .core-card:not([style*="pointer-events: none"]) {
+  will-change: transform,clip-path;
+}

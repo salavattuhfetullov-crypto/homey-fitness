@@ -128,7 +128,7 @@ export function buildCity(scene,env,ctx){
       diffuseColor.rgb=color;
     `);
   };
-  add(new T.PlaneGeometry(340,340).rotateX(-PI/2).translate(-30,0,-12),road);
+  add(new T.PlaneGeometry(340,340).rotateX(-PI/2).translate(-30,0,-12),road).renderOrder=8;
   const joint=basic(0x292d38),line=basic(0xc7c6c5);
   for(let a=stations[0]-19.2;a<length;a+=3.8){
     if(a<gate-.86||a>gate+25)box(joint,...offset(a,0,.001),9.2,.003,.025,angle(a));

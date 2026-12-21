@@ -230,6 +230,11 @@ function initialize(canvas){
     gl.bufferData(gl.ARRAY_BUFFER,arr.subarray(0,head),gl.DYNAMIC_DRAW);
     const begin=m<12?0:yard;gl.drawArrays(gl.TRIANGLES,begin/6,(head-begin)/6);
   }
-  render.dispose=()=>{gl.deleteBuffer(buffer);gl.deleteProgram(program);canvas.width=canvas.height=1};
+  render.dispose=()=>{
+    gl.deleteBuffer(buffer);gl.deleteProgram(program);
+    const fresh=canvas.cloneNode(false);fresh.width=fresh.height=1;
+    canvas.replaceWith(fresh);
+    canvas.width=canvas.height=1;
+  };
   return render;
 }

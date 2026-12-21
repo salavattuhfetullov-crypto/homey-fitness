@@ -79,7 +79,7 @@ function measure(){
     return {el,end:top+r.bottom-y-(el.matches('.exercise')?58:0)};
   });
   const button=abs(app.querySelector(".poster-start"))+app.querySelector(".poster-start").offsetHeight;
-  layout={w,h,y,panels,sections,stops,items,button,arrow:app.querySelector(".go-down")};
+  layout={w,h,y,crops:[],panels,sections,stops,items,button,arrow:app.querySelector(".go-down")};
   dirty=false;
 }
 export function zoneAt(top){
@@ -113,12 +113,14 @@ export function pinRoute(){
       anchor={phase,zone,top:scrollY,m};
   };
 }
-let worker,busy=false,pending,rendering,started=false,draws=0;
+// Stream a second pose while the previous frame is being presented.
+// Never replay a backlog after a fast fling.
+const frames=[];
+let worker,pending,started=false,draws=0;
 function sendPose(args,top){
   pending={args,top,layout};
-  if(busy||!started||document.hidden)return;
-  busy=true;
-  rendering=pending;pending=null;
+  if(frames.length>=(draws?2:1)||!started||document.hidden)return;
+  frames.push(pending);pending=null;
   worker.postMessage({args});
 }
 function finish(){
@@ -134,7 +136,7 @@ async function load(main=false){
   loading=true;
   if(!main&&canvas.transferControlToOffscreen&&typeof Worker!=="undefined"){
     function retry(e){
-      worker?.terminate();worker=null;drive=null;started=loading=busy=false;last="";
+      worker?.terminate();worker=null;drive=null;started=loading=false;frames.length=0;pending=null;last="";
       console.warn("Local WebGL renderer",String(e));
       const replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;
       invalidate();load(true);
@@ -148,13 +150,14 @@ async function load(main=false){
           stage.dataset.gpu=data.device;
           started=true;drive=sendPose;last="";requestFrame();return;
         }
-        busy=false;
-        stage.dataset.resolution=data.size;stage.dataset.draws=++draws;
+        const rendering=frames.shift();
+        if(stage.dataset.resolution!==data.size)stage.dataset.resolution=data.size;stage.dataset.draws=++draws;
         if(!media.matches&&!document.hidden&&rendering.layout===layout){
           if(!stage.classList.contains("ready")&&(!pending||Math.abs(rendering.top-pending.top)<55))finish();
           if(stage.classList.contains("ready")){
             edge=data.edge;
-            layout.panels.update(rendering.top,edge);
+            if(edge&&layout.crossingPost===rendering.args[0].post)
+              layout.panels.update(rendering.top,edge);
           }
         }
         if(pending&&!media.matches&&!document.hidden)sendPose(pending.args,pending.top);
@@ -189,17 +192,19 @@ function paint(now){
     center=mix(landing,y*.51,.42*u+.58*smooth(.28,1,u));
     center=Math.min(center,stops[1]+y-top-w*.18);
   }
+  // The crop changes for the current stop only. Keep the rest of the
+  // document out of the paint invalidation path during a swipe.
   for(let i=1;i<5;i++){
-    const clip=Math.max(0,top-stops[i]);
-    const el=layout.sections[i];
-    if(clip>stops[i+1]-stops[i]&&i<4)el.style.clipPath="inset(100% 0 0)";
-    else el.style.clipPath=clip?"inset("+clip+"px 0 0)":"none";
+    const clip=top<=stops[i]?0:i<4&&top>stops[i+1]?-1:top-stops[i];
+    if(layout.crops[i]===clip)continue;
+    layout.crops[i]=clip;
+    layout.sections[i].style.clipPath=clip<0?"inset(100% 0 0)":clip?"inset("+clip+"px 0 0)":"none";
   }
   const route=phase<.52 ? .22*entry : phase<1 ? .22+.78*m/40
     :phase<2 ? 1+(m-40)/28 : phase<3 ? 2+(m-68)/74.9
     :phase<4 ? 3+(m-142.9)/23.1 : 4;
   rail.style.setProperty("--travel",clamp(route/4)*100+"%");
-  stage.dataset.entry=entry.toFixed(5);
+  if(entry!==layout.entry){stage.dataset.entry=entry.toFixed(5);layout.entry=entry}
   stage.dataset.phase=phase.toFixed(5);
   stage.dataset.metres=m.toFixed(4);
   const done=media.matches?null:items.find(o=>o.end>=top && o.end<top+65);
@@ -209,8 +214,12 @@ function paint(now){
   const zone=String(Math.min(4,Math.floor(phase+.17)));
   if(stage.dataset.zone!==zone)stage.dataset.zone=zone;
 
-  stage.classList.toggle("reading",reading);
-  arrow.style.visibility=phase<.22?"visible":"hidden";
+  if(layout.reading!==reading){
+    stage.classList.toggle("reading",reading);layout.reading=reading;
+  }
+  if(layout.arrowVisible!==(phase<.22)){
+    layout.arrowVisible=phase<.22;arrow.style.visibility=layout.arrowVisible?"visible":"hidden";
+  }
   if(!drive||media.matches||(worker&&!stage.classList.contains("ready"))){
     stage.style.setProperty("--cy",center+"px");
     stage.classList.remove("ready");
@@ -223,10 +232,15 @@ function paint(now){
   }
   const signature=[m,journey.post,center,w,h,entry].join("/");
   if(worker){
+    // Leave hit targets live even when the GPU is still delivering an
+    // earlier view. Use the measured 3D edges during the actual crossing.
+    const crossing=journey.post!=null&&Math.abs(m-journey.post)<=.391;
+    layout.crossingPost=crossing?journey.post:null;
+    if(!crossing)layout.panels.update(top,null);
     if(signature!==last){
       sendPose([journey,center,w,h,entry],top);
       last=signature;
-    }else if(!busy)layout.panels.update(top,edge);
+    }else if(!frames.length)layout.panels.update(top,edge);
     return;
   }
   if(signature!==last||!stage.classList.contains("ready")){
@@ -248,9 +262,6 @@ window.addEventListener("pageshow",()=>{last="";invalidate()});
 document.fonts.ready.then(invalidate);
 new ResizeObserver(invalidate).observe(app);
 window.addEventListener("scroll",requestFrame,{passive:true});
-function bindMotion(){
-  if(window.Motion?.scroll)window.Motion.scroll(requestFrame,{trackContentSize:true});
-}
-if(window.Motion)bindMotion();
-else document.querySelector('script[src*="motion-"]').addEventListener("load",bindMotion,{once:true});
+// A single passive scroll listener plus the ResizeObserver above cover
+// both native gestures and content-size changes without another frame loop.
 requestFrame();load();

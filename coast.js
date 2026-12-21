@@ -1,3 +1,4 @@
+import {sunset} from "./drive-cache.js";
 import {cameraRig,deliveryPose,yardKit} from './rig.js';
 import {buildCity} from './city.js';
 import * as T from './assets/vendor/three/three.module.min.js';
@@ -20,14 +21,9 @@ const offset=(s,x,y=0)=>{const a=angle(s);return point(s).add(new V(cos(a)*x,y,-
 const deltas=range(Math.ceil(length*5)+1,i=>angle(i/5));
 for(let i=1;i<deltas.length;i++)deltas[i]+=2*PI*Math.round((deltas[i-1]-deltas[i])/(2*PI));
 const yaw=s=>lerp(deltas[Math.floor(s*5)],deltas[Math.floor(s*5)+1],s*5%1);
-function nearest(x,z){
-  const pos=new V(x,0,z);let d=Infinity,s=0;
-  for(let i=0;i<length;i+=.1){const diff=pos.distanceToSquared(point(i));if(diff<d){s=i;d=diff}}
-  return s;
-}
-// All measurements, wheel angles and projected light bands use this same
-// road coordinate. No independent animation clock drives the tyres.
-const stations=[[0,0],[-20,3],[-20,-25],[-55,-44],[-55,-21],[-29,8]].map(p=>nearest(...p));
+// Metres along this exact spline, sampled offline at 10 cm intervals.
+// Avoid six complete path searches whenever a new worker starts.
+const stations=[30,70,98,172.9,196,238];
 const gate=stations[2]-4;
 function reflection(){
   const c=typeof document==="undefined"?new OffscreenCanvas(768,384):document.createElement("canvas");c.width=768;c.height=384;
@@ -41,6 +37,25 @@ function reflection(){
   }
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.mapping=T.EquirectangularReflectionMapping;
   return map;
+}
+// Fixed parts share a vertex buffer per finish, in the local coordinates
+// of their moving parent. Moving hinges, latches and cables remain separate.
+function batchParts(parent,skip=[]){
+  const groups=new Map();
+  for(const part of parent.children){
+    if(!part.isMesh||part.isInstancedMesh||skip.includes(part))continue;
+    if(!groups.has(part.material))groups.set(part.material,[]);
+    groups.get(part.material).push(part);
+  }
+  for(const [material,list] of groups){
+    if(list.length<2)continue;
+    const parts=list.map(part=>{
+      part.updateMatrix();parent.remove(part);
+      return part.geometry.applyMatrix4(part.matrix);
+    });
+    parent.add(new T.Mesh(mergeGeometries(parts),material));
+    for(const g of parts)g.dispose();
+  }
 }
 // A world-locked steel flange. Both the occlusion in the WebGL view and
 // the two HTML crop edges come from its actual projected corners.
@@ -61,6 +76,7 @@ function makePier(scene){
   for(const sign of [-1,1])add(.008,3.8,D,sign*.035,1.56,0,edge);
   add(.002,3.8,.002,-.029,1.56,.022,trim);
   for(let i=0;i<6;i++)add(.054,.009,.005,0,.18+i*.395,.02,edge);
+  batchParts(node);
   const proj=new V();
   return {
     follow(post,m,az,pos,dist,width){
@@ -209,14 +225,17 @@ function freight(scene){
   box.add(beams);
   const streak=part(ramp,new T.MeshBasicMaterial({color:0xff97bc,transparent:true,opacity:.83}),.038,2.04,.003,-1.34,1.15,.149);
   const seam=part(box,glow,2.76,.026,.056,0,.002,3.129);
+  batchParts(box,[...wires,seam]);batchParts(ramp,[streak]);
   return (v,active,exit)=>{
+    box.visible=yard.visible=baseShadow.visible=puddle.visible=active;
+    if(!active)return;
     beams.position.z=.22+exit;
     beams.visible=exit<1.6;
     if(beams.visible)for(const bulb of beams.children)bulb.scale.setScalar(1-smooth(.11,1.6,exit));
-    box.visible=active;
-    const {lift,swing,lock,hook}=deliveryPose(v);yard.visible=active;
+
+    const {lift,swing,lock,hook}=deliveryPose(v);
     box.position.y=lift;
-    baseShadow.visible=puddle.visible=active;
+
     baseShadow.material.uniforms.alpha.value=.96-.8*lift;
     puddle.material.uniforms.lift.value=lift;
     puddle.material.uniforms.door.value=swing;
@@ -231,12 +250,18 @@ function freight(scene){
 }
 
 export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
+  // Start the asset requests while WebGL is initialising.
+  const resources=Promise.all([coupe(),sunset().catch(async()=>{
+    const env=await new HDRLoader().loadAsync("./assets/venice-sunset.hdr").catch(()=>null);
+    if(env)env.mapping=T.EquirectangularReflectionMapping;
+    return env;
+  })]);
+  resources.catch(()=>{});
   const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,powerPreference:"high-performance"});
   if(!gl)throw Error('WebGL unavailable');
   const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.09,520);
-  const [model,env]=await Promise.all([coupe(),new HDRLoader().loadAsync("./assets/venice-sunset.hdr").catch(()=>null)]);
-  if(env)env.mapping=T.EquirectangularReflectionMapping;
+  const [model,env]=await resources;
   scene.add(model.car);
   const updateCity=buildCity(scene,env,{T,point,offset,angle,gate,stations,length,reflection,mergeGeometries});
   const pier=makePier(scene);
@@ -251,35 +276,29 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
   }
   scene.add(approach);
   const container=freight(scene);
-  let oldW,oldH,oldDpr=0;
-  let load=0,lastPaint=0,detail=1;
-  const rearShadow=model.car.children.filter(o=>o.renderOrder===-2);
-
+  let oldW,oldH;
+  // Static geometry is already in local space. Only parent transforms change.
+  scene.traverse(o=>{if(o.isMesh && o.parent===scene && o.renderOrder!==-2){
+    o.updateMatrix();o.matrixAutoUpdate=false;
+  }});
   // Compile off the UI thread, including the door and close-up materials.
   camera.position.set(1,1,13);camera.lookAt(0,1,-9);
   await renderer.compileAsync(scene,camera);
   return function drive({m,post},center,w,h,opening=1){
-    // Only react to sustained pressure while moving, not a held pose.
-    const now=performance.now(),dt=now-lastPaint;lastPaint=now;
-    if(dt>0&&dt<120)load=T.MathUtils.clamp(load+(dt>26?1:-.55),0,28);
-    if(load>=10&&detail===1){
-      detail=.92;
-      if(rearShadow.length>2)rearShadow[2].visible=false;
-    }
-    if(load>=24)detail=.80;
-    if(w!==oldW||h!==oldH||detail!==oldDpr){
-      const ratio=Math.min(2,Math.max(1.25,dpr),Math.sqrt((w>700?1300000:510000)/(w*h)))*detail;
+    if(w!==oldW||h!==oldH){
+      const ratio=Math.min(2,Math.max(1.25,dpr),Math.sqrt((w>700?1300000:510000)/(w*h)));
       renderer.setDrawingBufferSize(w,h,ratio);
-      oldW=w;oldH=h;oldDpr=detail;
+      oldW=w;oldH=h;
     }
     const s0=stations[0],s=s0+m;
     approach.visible=m>61&&m<69.8;
     const bearing=yaw(s),curve=(yaw(s+.8)-yaw(s-.8))/1.6;
     const pos=point(s),under=smooth(gate-3,gate,s)*(1-smooth(gate+22,gate+25,s));
     const shade=under*(.39+.22*cos((s-gate)*PI/2));
-    updateCity(s,pos,bearing,detail);
+    updateCity(s,pos,bearing,1);
 
     container?.(opening,m<22,m+9);
+    model.car.visible=opening>.49;
     model.car.position.copy(pos);model.car.rotation.y=bearing;
     const exit=smooth(-8.98,-3.3,m);
     const lift=.034*(1-smooth(-5.3,-2.36,m));
@@ -289,6 +308,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
     model.drive(m+9,curve,bearing,shade,smooth(206.5,208,m),s-gate,1-exit,opening,post&&post<65?m-post:30);
     const {distance,elevation,focus,viewWidth,angle,aimY,shift}=cameraRig(m,w,opening);
     const az=pier.follow(post,m,bearing+angle,pos,distance,viewWidth);
+    model.selectFaces(sin(az-bearing)*distance,elevation,cos(az-bearing)*distance);
     const aim=pos.clone();
     aim.y=aimY;
     camera.position.copy(pos).add(new V(sin(az)*distance,elevation,cos(az)*distance));
@@ -302,8 +322,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
 }
 
 
-// The renderer owns the transferred canvas for its whole lifetime. Only one
-// pose is in flight. Backpressure drops obsolete poses, never a queue of taps.
+// The worker owns the canvas for its lifetime. Each reply includes the projected edges for that exact pose.
 if(typeof document==="undefined"){
   let paint,surface,device,cold=true;
   self.onmessage=async({data})=>{
