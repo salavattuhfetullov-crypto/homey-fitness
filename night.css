@@ -1,0 +1,157 @@
+/* Night Drive */
+:root{color-scheme:dark;--paper:#0b0b10;--card:#19171e;--ink:#f5f0f4;--berry:#ff94be;--muted:#c0b9c5;--blush:#382332;--punch:#ff82b5;--line:#39343f;--night:#19171e;--stage:calc(50dvh + min(22vw,13dvh));--safe:env(safe-area-inset-bottom,0px)}
+body,.coast{background:#0b0b10}
+.coast{height:100dvh;background:linear-gradient(#0b0b10,#292437 43%,#110f16)}
+.coast::after{content:"";position:absolute;inset:0;background:linear-gradient(#08070e99,transparent 23%,transparent 53%,#09091140 64%,#090911cf 100%)}
+.coast:not(.ready):not(.quick) .still{mix-blend-mode:luminosity;opacity:.55}
+.coast.reading:after{background:linear-gradient(#08070dde,transparent 36%,transparent 55%,#09091154 68%,#090911ed 100%)}
+.chapters{position:fixed;inset:calc(8dvh + env(safe-area-inset-top)) 5% auto;pointer-events:none;color:#ffd9e8;text-shadow:0 2px 18px #0b0b10a6}
+.chapters span{font-size:12px;letter-spacing:.14em;display:flex;align-items:center;gap:12px;font-weight:650;font-variant-numeric:tabular-nums}
+.chapters span:before{content:"";width:31px;height:1px;background:var(--punch)}
+.chapters b{position:absolute;left:0;top:24px;width:100%;font-size:clamp(29px,11vw,84px);font-weight:770;line-height:1.15;letter-spacing:-.062em;-webkit-text-stroke:.8px rgb(255 148 190 / calc(1 - var(--fill)));color:rgb(245 240 244 / var(--fill))}
+#overview.journey-stop{height:255svh;background:none}
+#overview .training-poster{display:flex;position:relative;flex-direction:row;align-items:flex-end;justify-content:flex-start;background:none;padding:0 5vw calc(94px + var(--safe));min-height:0;height:100svh;max-width:none}
+#overview .training-poster:after{content:"";z-index:-1;position:absolute;inset:50% 0 0;background:linear-gradient(transparent,#090911ab 33%,#09091187 76%,transparent);pointer-events:none}
+#overview .poster-copy{width:100%;max-width:530px;text-align:left;transform:none}
+#overview .poster-label{display:flex;align-items:center;font-size:13px;font-weight:560;letter-spacing:.005em;color:#ffaccb}
+#overview .poster-label .icon{vertical-align:0}
+#overview .poster-copy h1{font-size:clamp(31px,9vw,54px);line-height:1.03;font-weight:745;letter-spacing:-.059em;margin:10px 0 6px;padding:0;color:var(--ink)}
+#overview .poster-copy p{max-width:none;text-wrap:pretty;font-size:clamp(13px,3.55vw,16px);font-weight:475;color:#d4cbd7;margin:0}
+#overview .poster-start{width:100%;padding:0 20px;min-height:54px;margin-top:19px;border-radius:16px;justify-content:space-between;font-size:16px}
+#overview .go-down{top:calc(100svh - 94px - var(--safe));height:28px;opacity:.72}
+.site-header{background:linear-gradient(#090811aa,transparent);color:var(--ink)}
+.brand-copy strong,.header-inner .brand,.nav a[aria-current] .icon,.nav a[aria-current]{color:var(--ink)}
+.brand-copy strong{font-weight:750}
+.header-week .segment-track i{background:#574151}
+.header-week .rail-score{color:#ff95be}
+body .nav{background:#100f16fa;border-top:1px solid #ffffff0f;color:var(--ink)}
+body .nav a{color:#b4adbd}
+body .nav a[aria-current],body .nav a[aria-current] .icon{color:var(--punch);background:none}
+.city-line{background:#3a333f}.city-line i{background:#695469}.city-line:after{box-shadow:0 0 0 2px #19171e}
+body .desktop-nav{background:none;border:none}
+#app .journey-stop:not(#overview){--matte:var(--card);--city-shadow:0 10px 28px -17px #000b;padding-top:6px;min-height:calc(100dvh - var(--stage) + 60px)}
+#app :is(.day-card,.guide-card,.week-panel,.timer-card,.workout-status,.exercise,.core-card,.progress-card,.metric-card,.achievement-stat,.award-card,.achievement-teaser,.journal-nav,.section-head,.page-intro,.drawer-head,.achievement-intro,.step-link,.workout-hero),body :is(.timer-dock,.site-footer,dialog,.sheet-panel){background:#19171e;color:var(--ink);border:1px solid #ffffff15}
+#app :is(h1,h2,h3,h4,.day-weekday,.day-copy p,.heading-description,.exercise-num,.metric-value,.progress-value,.journal-entry,.guide-copy strong,.journal-nav a,.timer-display,.core-text ul,.core-text li,.award-title,.award-card strong,.status-label,.day-code,.weight,.set-button,.exercise-head,.timer-presets button,.trend-picker select){color:var(--ink)}
+#app :is(.day-copy .day-state,.core-dose,.eyebrow,.guide-icon,.step-link,.core-card li::marker,.rep-chip,.day-code,.section-meta,.exercise-num,.timer-display strong,.journal-nav a[aria-current],.award-icon,.journal-entry summary,.day-action,.core-number){color:var(--berry)}
+#app :is(.guide-copy span,.day-copy p,.exercise-footer p,.weight>span,.sets legend,.week-heading span,.week-day small,.previous-weight,.workout-description,.journal-meta,.log-table small,.log-table th,.metric-card p,.progress-card p,.timer-display span,.timer-status,.technique p,.award-card p,.award-card span,.achievement-stat span,.metric-label,.guide-reference){color:#c6becb}
+#app :is(.day-card[aria-expanded=true],.core-number,.rep-chip,.guide-icon,.exercise-num,.day-action,.day-open,.award-icon,.journal-nav a[aria-current],.week-day.today){background:#392633;color:#ffabd0}
+#app .day-card[aria-expanded=true]{background:#251c27}
+#app :is(.set-button,.weight-input,.exercise-rest,.close-day,.timer-presets button,.trend-picker select,.technique,.week-day,.today,.timer-actions .ghost,.step-link,.journal-nav a),body :is(.timer-dock button,.dialog-close,.sheet-close,.ghost){background:#27242d;border-color:#49404d;color:var(--ink)}
+#app :is(.core-card ul,.technique,.exercise-controls,.week-heading,.log-table td,.journal-entry,.progress-card,.exercise-footer){border-color:#ffffff20}
+#app :is(.primary,.set-button[aria-pressed=true],.core-card .core-check,.day-card .day-action,.timer-presets button[aria-pressed=true],.week-day.is-today),.timer-dock .primary,.button.primary{color:#210d19;background:var(--punch);border-color:transparent;box-shadow:none}
+#app .day-card .day-open{background:#251522;color:#ffabce}
+#app :is(.core-card .core-check[aria-pressed=true],.exercise.is-done,.week-day.is-done){background:#47293a;color:#ffb8d5}
+#app .set-button,#app .weight-input,#app .exercise-rest{min-height:44px}
+#app .set-button{min-width:44px}
+#app .weight-input{font-size:17px}
+#app .drawer-head{top:var(--stage);min-height:48px;padding:4px 8px 4px 13px}
+#app .drawer-head strong{font-size:17px}
+#app .drawer-head .icon{color:var(--ink)}
+#app .core-card .core-text{row-gap:7px}
+#app .core-card h2{font-size:clamp(22px,6.1vw,30px)}
+#app .core-card ul{font-size:clamp(15px,3.85vw,18px);line-height:1.36}
+#app .core-card .core-check{min-height:45px}
+#app .set-button:focus-visible,#app .core-check:focus-visible,#app .weight-input:focus{outline:2px solid #ff95bc;outline-offset:2px}
+.site-footer{color:var(--muted)}
+body .timer-dock{top:calc(14px + env(safe-area-inset-top));bottom:auto;background:#241e28;color:var(--ink);box-shadow:0 8px 20px #0005}
+body.editing-weight .timer-dock{visibility:hidden}
+body .timer-dock :is(span,strong,button){color:var(--ink)}
+@media(max-width:700px){
+ #app .exercise{padding:12px 14px;border-radius:18px}
+ #app .exercise-head h3{font-size:19px;line-height:1.14}
+ #app .exercise-controls{margin-top:10px;padding-top:0;gap:10px}
+ #app .exercise-footer{margin:8px 0;gap:6px}
+ #app .exercise-footer p{font-size:12px}
+ #app .exercise-rest{font-size:14px}
+ #app .exercise-panel .section-head{padding:6px 12px}
+ #app .exercise-panel .section-head h2{font-size:18px}
+ #app .section-head .eyebrow{font-size:10px}
+ #app #plan-days .day-card{padding:14px;gap:9px}
+ #plan .day-card .day-code{font-size:29px}
+ #plan .day-copy h3{font-size:23px}
+ #plan .day-copy p{font-size:14px;margin-top:5px}
+ #app .core-card{padding:13px 15px}
+ #app .journey-stop .core-intro{padding:9px 14px}
+ #app .day-card .day-action{font-size:15px}
+ #app .day-card .day-action .day-open{height:34px;width:34px}
+}
+@media(min-width:701px){
+ #overview .training-poster{padding-bottom:6svh}
+ #overview .go-down{top:calc(100svh - 64px)}
+ #overview .poster-copy{max-width:410px}
+ :root{--stage:67dvh}
+ .chapters{top:10vh}
+}
+@media(max-height:740px) and (max-width:700px){
+ #overview .training-poster{padding-bottom:calc(83px + var(--safe))}
+ #overview .poster-copy h1{margin-top:5px;font-size:clamp(27px,8.1vw,34px)}
+ #overview .poster-start{margin-top:12px;min-height:47px}
+ #overview .go-down{height:20px;top:calc(100svh - 84px - var(--safe))}
+ #overview .go-down .icon{height:18px}
+ #overview .training-poster:after{inset:48% 0 0}
+ .chapters{top:6dvh}
+}
+@media(prefers-reduced-motion:reduce){
+ :root{--stage:29dvh}
+ #overview.journey-stop{height:100svh}
+ .chapters{display:none}
+}
+
+#overview .training-poster{opacity:var(--cover,1);transform:translateY(var(--hold,0px));will-change:opacity}
+#overview .training-poster:after{z-index:0}
+#overview .poster-copy{position:relative;z-index:1}
+#overview .go-down{opacity:var(--cover,1)}
+#app .week-day.is-today small{color:#331225}
+#app .week-day.is-today i{background:#782d52}
+#app .exercise-head{padding:0 0 4px;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}
+#app .exercise-head .rep-chip{grid-column:auto;font-size:13px;border-radius:8px;padding:4px 8px}
+#app .exercise-num{background:none;font-size:19px}
+#app .exercise-head h3{margin:0}
+#app .exercise-head .rep-chip{grid-row:1;grid-column:3;max-width:96px}
+#app .exercise-controls{margin-top:5px}
+#app .exercise-controls :is(legend,label>span){font-size:12px}
+#app .exercise-footer{margin:5px 0}
+#app .exercise-footer p{margin:0}
+#app .technique{border-radius:11px;padding-inline:12px}
+#app .technique summary{min-height:44px}
+#app .exercise-panel .section-head{padding:2px 10px}
+#app .drawer-head{background:#19171e}
+#app .drawer-head strong{font-size:16px}
+#app .set-button[aria-pressed=true] .icon{color:#270f1e}
+#app .workout-status{padding:8px 11px}
+#app .workout-grid{margin-top:8px}
+#app .workout-aside .timer-card *{color:inherit}
+#app .workout-aside .timer-actions .primary{color:#210d19}
+#app :is(.award-card,.trend-card,.achievement-teaser,.level-stat,.completion-banner,.achievement-intro,.award-card.is-earned,.journal-entry,.chart){background:#19171e;color:var(--ink)}
+#app :is(.trend-card,.level-stat,.award-card,.achievement-teaser) :is(p,small,span,em){color:#d4ced9}
+#app .progress-card .week-day.is-today small{color:#331225}
+#app :is(.award-card,.trend-card,.level-stat) :is(strong,b){color:#fff3fa}
+body :is(.dialog-panel,.guide-dialog,.modal-panel,.modal-head,.guide-content,.guide-body,dialog){background-color:#19171e;color:var(--ink)}
+body :is(.dialog-panel,.guide-dialog,.modal-panel,.guide-content,.guide-body,dialog) :is(h2,h3,p,li){color:var(--ink)}
+@media(max-width:700px){
+ #app .exercise{padding:12px}
+ #app .exercise-head h3{font-size:17px}
+ #app .drawer-head{position:static}
+ #app .exercise-controls{gap:6px}
+ #app .exercise-head .rep-chip{max-width:84px;white-space:normal}
+ #app .exercise-list{gap:10px}
+}
+@media(min-width:701px){
+ #overview .training-poster{background:linear-gradient(45deg,#080811a6,transparent 45%)}
+}
+
+#overview .poster-copy{clip-path:polygon(-5% -5%,var(--cut,130%) -5%,calc(var(--cut,130%) - 22%) 105%,-5% 105%)}
+@media(min-width:701px){
+ #app .exercise-head .rep-chip{grid-row:2;grid-column:2}
+ #app .exercise-controls{grid-column:2}
+}
+@media(max-height:500px){
+ :root{--stage:66dvh}
+ .chapters{top:3dvh}
+ .chapters b{font-size:26px}
+ #overview .training-poster{min-height:320px}
+}
+@media(prefers-reduced-motion:reduce){
+ .coast .still{top:16dvh!important;width:min(64%,310px);opacity:.48}
+ .coast[data-zone="0"] .still{top:35dvh!important}
+}

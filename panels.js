@@ -4,6 +4,19 @@ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const still=matchMedia("(prefers-reduced-motion: reduce)");
 const idle={transitions:[],planTransitions:[],update(){}};
 let focusCard;
+function split(edge,ratio,rect,room,shop){
+  const dx=edge?.dx??(shop?-.52:-.74);
+  const gutter=70-dx*(room+88);
+  const x=rect.width+gutter-(rect.width+gutter+70)*ratio;
+  return {dx,l:(edge?.left??x-12)-rect.left,r:(edge?.right??x+12)-rect.left};
+}
+function mask(pair,incoming,offset,room){
+  const x=incoming?pair.r:pair.l;
+  const a=offset-12,b=offset+room+100;
+  const x1=x-pair.dx*12,x2=x+pair.dx*(room+100);
+  const end=incoming?"110%":"-10%";
+  return "polygon("+end+" "+a+"px,"+x1+"px "+a+"px,"+x2+"px "+b+"px,"+end+" "+b+"px)";
+}
 document.addEventListener("focusin",event=>focusCard?.(event));
 
 // Each sheet stays in normal flow through its last action, including a
@@ -78,19 +91,17 @@ function measurePlan(y,w,room,crossing,active){
       }
     }
     const passing=i<sheets.length-1 && top>=view.from;
-    const centre=w+50-(top-view.from)/crossing*(w+100);
-    const left=passing?clamp((edge?.left??centre-16)-rect.left,0,rect.width):rect.width;
-    const right=passing?clamp((edge?.right??centre+16)-rect.left,0,rect.width):rect.width;
+    const pair=split(edge,(top-view.from)/crossing,rect,room,true);
+    const {l:left,r:right}=pair;
     const rise=passing?view.to-top:0;
     const stamp=[i,left,right,rise].join("/");
     if(stamp===signature)return;
     signature=stamp;
     for(const [index,sheet] of sheets.entries()){
-      const current=index===i,entering=index===i+1&&right<rect.width;
+      const current=index===i,entering=index===i+1&&passing;
       const hidden=!current&&!entering;
-      const cut=current?rect.width-left:0;
-      sheet.style.clipPath=hidden?"inset(50%)":cut>0?"inset(-12px "+cut+"px -12px -12px)":"none";
-      sheet.style.transform=entering?"translate3d("+right+"px,-"+rise+"px,0)":"none";
+      sheet.style.clipPath=hidden?"inset(50%)":passing?mask(pair,entering,current?view.overflow:0,room):"none";
+      sheet.style.transform=entering?"translate3d(0,-"+rise+"px,0)":"none";
       sheet.style.pointerEvents=hidden?"none":"";
     }
   }
@@ -112,8 +123,8 @@ export function measurePanels(y,w,h){
   const cards=[...rail.querySelectorAll(".core-card")];
   const active=!still.matches && cards.length>1;
   const nav=document.querySelector(".mobile-nav");
-  const room=Math.max(100,h-y-8-(nav?.offsetHeight||0)-16);
-  const crossing=clamp(Math.round(.8*w),260,470);
+  const room=Math.max(85,h-y-8-(nav?.offsetHeight||0)-16);
+  const crossing=clamp(Math.round(1.05*w),260,470);
   const plan=measurePlan(y,w,room,crossing,active);
   rail.classList.toggle("travelling",active);
   if(!active){
@@ -137,7 +148,7 @@ export function measurePanels(y,w,h){
     const read=cursor;
     // Allow every cue and the check button to clear the navigation bar
     // before the nearest pillar begins to mask this card.
-    const from=read+overflow+(i===0?36:105);
+    const from=read+overflow+(i===0?100:125);
     const to=from+crossing;
     if(i<cards.length-1){
       transitions.push({from,to});
@@ -165,18 +176,16 @@ export function measurePanels(y,w,h){
     const view=views[i];
     const passing=i<cards.length-1 && top>=view.from;
     const dy=i===cards.length-1?0:Math.round(clamp(top-view.read,0,view.overflow));
-    const centre=w+50-(top-view.from)/crossing*(w+100);
-    const left=passing?clamp((edge?.left??centre-16)-rect.left,0,rect.width):rect.width;
-    const right=passing?clamp((edge?.right??centre+16)-rect.left,0,rect.width):rect.width;
+    const pair=split(edge,(top-view.from)/crossing,rect,room,false);
+    const {l:left,r:right}=pair;
     const stamp=[i,dy,left,right].join("/");
     if(stamp===signature)return;
     signature=stamp;
     for(const [index,card] of cards.entries()){
-      const current=index===i,entering=index===i+1&&right<rect.width;
+      const current=index===i,entering=index===i+1&&passing;
       const hidden=!current&&!entering;
-      const cut=current?rect.width-left:0;
-      card.style.clipPath=hidden?"inset(50%)":cut>0?"inset(-20px "+cut+"px -20px -20px)":"none";
-      card.style.transform=entering?"translate3d("+right+"px,0,0)":current&&dy?"translate3d(0,-"+dy+"px,0)":"none";
+      card.style.clipPath=hidden?"inset(50%)":passing?mask(pair,entering,current?dy:0,room):"none";
+      card.style.transform=current&&dy?"translate3d(0,-"+dy+"px,0)":"none";
       card.style.pointerEvents=hidden?"none":"";
     }
   }

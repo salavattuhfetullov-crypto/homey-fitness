@@ -108,6 +108,8 @@ export async function coupe(){
       outgoingLight+=glow*vec3(.29,.181,.1)*(windowSpan*.48+mullion*.54);
       outgoingLight+=glow*vec3(.3,.275,.24)*exp(-abs(band+.10)*52.)*windowSpan;
       outgoingLight+=vec3(.41,.30,.18)*door*exp(-abs(z+shopPass*3.1+.36*y)*11.);
+      float braceMask=1.-smoothstep(.04,.31,abs(z+shopPass*6.8+.84*y-.61));
+      outgoingLight*=1.-.64*braceMask;
       float rib=abs(mod(travel-.16*localPoint.x+1.86,4.)-2.);
       outgoingLight*=1.-aperture*(1.-smoothstep(.44,.8,rib))*vec3(.55,.48,.30);
       outgoingLight*=mix(1.,.18,hold*(1.-smoothstep(2.03,3.,z+(1.-hold)*4.)));
@@ -242,4 +244,3 @@ export async function coupe(){
     pink.color.setRGB(1.-.46*shade,.407-.139*shade,.577-.131*shade);
   }};
 }
-

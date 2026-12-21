@@ -78,8 +78,7 @@ function measure(){
     const r=el.getBoundingClientRect();
     return {el,end:top+r.bottom-y-(el.matches('.exercise')?58:0)};
   });
-  const button=abs(app.querySelector(".poster-start"))+app.querySelector(".poster-start").offsetHeight;
-  layout={w,h,y,crops:[],panels,sections,stops,items,button,arrow:app.querySelector(".go-down")};
+  layout={w,h,y,crops:[],panels,sections,stops,items,arrow:app.querySelector(".go-down")};
   dirty=false;
 }
 export function zoneAt(top){
@@ -117,6 +116,48 @@ export function pinRoute(){
 // Never replay a backlog after a fast fling.
 const frames=[];
 let worker,pending,started=false,draws=0;
+let quality=1,delivered=0,pressure=0;
+function pace(){
+  const time=performance.now(),dt=time-delivered;
+  delivered=time;
+  if(dt>140)return;
+  pressure=clamp(pressure+(dt>21?.09:dt>12?.02:-.05));
+  if(pressure>.8)quality=.8;
+  if(pressure<.24)quality=1;
+}
+const titles=["Обзор","Тренировки","Кор","Дневник","Награды"];
+const chapter=document.querySelector(".chapters");
+let previousTitle;
+function captions(phase){
+  const now=phase<1?clamp((phase-.58)/.42):phase;
+  const stamp=now<=.74?0:now>=4?4:now%1<=.74?Math.floor(now):now;
+  if(previousTitle===stamp)return;
+  previousTitle=stamp;
+  chapter.hidden=now<=.74;
+  if(now<=.74)return;
+  const a=Math.min(4,Math.floor(now)),b=Math.min(4,a+1);
+  const swap=smooth(.74,.97,now-a);
+  const index=Math.max(1,a===4||swap<.5?a:b);
+  const tick=chapter.firstElementChild;
+  const step="0"+index+" / 04";
+  if(tick.textContent!==step)tick.textContent=step;
+  for(let i=0;i<2;i++){
+    const el=chapter.children[1+i],k=i?b:a;
+    if(el.textContent!==titles[k])el.textContent=titles[k];
+    const visible=k!==0&&(i?swap>0&&a<4:swap<1||a===4);
+    el.hidden=!visible;
+    if(!visible)continue;
+    const cut=120-145*swap;
+    el.style.clipPath=a===4?"none":i?
+      "polygon("+cut+"% 0,110% 0,110% 100%,"+(cut-22)+"% 100%)":
+      "polygon(-10% 0,"+cut+"% 0,"+(cut-22)+"% 100%,-10% 100%)";
+    const fill=i?smooth(.46,.996,swap):1;
+    el.style.setProperty("--fill",fill.toFixed(3));
+    el.style.transform="translate3d("+((i?1-swap:a===4?0:-swap)*9)+"%,0,0)";
+  }
+  chapter.style.opacity=String(smooth(.74,.84,now));
+}
+
 function sendPose(args,top){
   pending={args,top,layout};
   if(frames.length>=(draws?2:1)||!started||document.hidden)return;
@@ -150,10 +191,10 @@ async function load(main=false){
           stage.dataset.gpu=data.device;
           started=true;drive=sendPose;last="";requestFrame();return;
         }
-        const rendering=frames.shift();
+        const rendering=frames.shift();pace();
         if(stage.dataset.resolution!==data.size)stage.dataset.resolution=data.size;stage.dataset.draws=++draws;
         if(!media.matches&&!document.hidden&&rendering.layout===layout){
-          if(!stage.classList.contains("ready")&&(!pending||Math.abs(rendering.top-pending.top)<55))finish();
+          if(!stage.classList.contains("ready")&&(!pending||Math.abs(rendering.top-pending.top)<8||rendering.args[4]===1))finish();
           if(stage.classList.contains("ready")){
             edge=data.edge;
             if(edge&&layout.crossingPost===rendering.args[0].post)
@@ -180,17 +221,31 @@ function paint(now){
   raf=0;
   if(document.hidden||!app.querySelector("#plan"))return;
   const top=Math.max(0,scrollY),phase=position(top);
-  const {w,h,y,stops,arrow,items,button}=layout;
+  const {w,h,y,stops,arrow,items}=layout;
   const reading=top>=stops[1];
   const entry=clamp(phase/.52);
   const journey=trip(phase,entry,top,layout.panels,stops);
   const m=journey.m;
-  let center=y*.51;
-  if(!reading){
-    const landing=w>700?.52*h:Math.max(h*.605,button+.375*w);
-    const u=clamp(top/stops[1]);
-    center=mix(landing,y*.51,.42*u+.58*smooth(.28,1,u));
-    center=Math.min(center,stops[1]+y-top-w*.18);
+  const vv=window.visualViewport;
+  const vh=vv?.height||h;
+  const middle=vh*.5+(vv?.offsetTop||0);
+  const center=mix(h*(w>700?.48:.403),middle,smooth(.02,.71,entry));
+  journey.offsetX=(vv?vv.offsetLeft+vv.width*.5:w*.5)-w*.5;
+  journey.stage=y;
+  journey.detail=quality;
+  if(!media.matches){
+    captions(phase);
+    const cover=layout.sections[0];
+    if(entry<.22||layout.entry==null||layout.entry<.22){
+      const fade=1-smooth(.015,.187,entry);
+      const cut=130-170*smooth(.02,.18,entry);
+      cover.style.setProperty("--cut",cut+"%");
+      cover.style.setProperty("--cover",Math.min(1,fade*2));
+      cover.style.setProperty("--hold",Math.min(top,260)+"px");
+      cover.style.visibility=fade?"visible":"hidden";
+    }
+  }else{
+    layout.sections[0].removeAttribute("style");
   }
   // The crop changes for the current stop only. Keep the rest of the
   // document out of the paint invalidation path during a swipe.
@@ -218,7 +273,7 @@ function paint(now){
     stage.classList.toggle("reading",reading);layout.reading=reading;
   }
   if(layout.arrowVisible!==(phase<.22)){
-    layout.arrowVisible=phase<.22;arrow.style.visibility=layout.arrowVisible?"visible":"hidden";
+    layout.arrowVisible=phase<.22;arrow.style.visibility=layout.arrowVisible&&entry<.187?"visible":"hidden";
   }
   if(!drive||media.matches||(worker&&!stage.classList.contains("ready"))){
     stage.style.setProperty("--cy",center+"px");
@@ -230,7 +285,7 @@ function paint(now){
     layout.panels.update(top,null);
     if(!drive||media.matches)return;
   }
-  const signature=[m,journey.post,center,w,h,entry].join("/");
+  const signature=[m,journey.post,center,w,h,entry,journey.offsetX,y].join("/");
   if(worker){
     // Leave hit targets live even when the GPU is still delivering an
     // earlier view. Use the measured 3D edges during the actual crossing.
@@ -265,3 +320,6 @@ window.addEventListener("scroll",requestFrame,{passive:true});
 // A single passive scroll listener plus the ResizeObserver above cover
 // both native gestures and content-size changes without another frame loop.
 requestFrame();load();
+
+window.visualViewport?.addEventListener("resize",requestFrame,{passive:true});
+window.visualViewport?.addEventListener("scroll",requestFrame,{passive:true});

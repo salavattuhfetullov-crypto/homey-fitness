@@ -24,7 +24,7 @@ if lazy_import not in app or '</script' in app.lower():
     raise RuntimeError('Check lazy import or inline script escaping')
 app = app.replace('./coast.js', f'./drive-runtime.js?v={version}')
 styles = '\n'.join((root / (name + '.css')).read_text(encoding='utf8')
-                   for name in ['training', 'achievements', 'cinema', 'route', 'panels', 'city'])
+                   for name in ['training', 'achievements', 'cinema', 'route', 'panels', 'city', 'night'])
 template = (root / 'index.template.html').read_text(encoding='utf8')
 html = template.replace('/* INLINE_CSS */', styles).replace('/* INLINE_APP */', app)
 (root / 'drive-runtime.js').write_bytes(drive.encode())

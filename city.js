@@ -3,10 +3,10 @@ export function buildCity(scene,env,ctx){
   const {T,offset,angle,gate,stations,length,reflection,mergeGeometries}=ctx;
   const {sin,cos,PI}=Math;
   const add=(g,m)=>{const o=new T.Mesh(g,m);scene.add(o);return o};
-  const paint=color=>new T.MeshLambertMaterial({color});
+  const paint=color=>new T.MeshLambertMaterial({color:new T.Color(color).multiplyScalar(.31)});
   const basic=color=>new T.MeshBasicMaterial({color});
   const shell=paint(0xc9c5be), mullion=paint(0x343b47), frame=paint(0x697381);
-  const gold=basic(0xffdfae), chalk=basic(0xfff2d5), nickel=paint(0x8c9398);
+  const gold=basic(0xffdeba), chalk=basic(0xfff2d5), nickel=paint(0x8c9398);
   // Two static instanced draws for all opaque masonry, trim and lamps. Keep
   // world-space shaders in their own batches and foliage in two small meshes.
   const boxes=new Map(),stone=[],lamps=[],cube=new T.BoxGeometry();
@@ -33,18 +33,21 @@ export function buildCity(scene,env,ctx){
     vertexShader:`varying vec3 dir;void main(){dir=position-cameraPosition;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec3 dir;uniform sampler2D vapour;void main(){
       vec3 v=normalize(dir);
-      vec3 c=mix(vec3(1.,.601,.325),vec3(.62,.421,.403),smoothstep(.04,.31,v.y));
-      c=mix(c,vec3(.105,.191,.339),smoothstep(.18,.56,v.y));
-      c=mix(c,vec3(.047,.075,.153),smoothstep(.54,.91,v.y));
+      vec3 c=mix(vec3(.086,.042,.098),vec3(.006,.009,.038),smoothstep(-.02,.37,v.y));
+      c=mix(c,vec3(.001,.002,.009),smoothstep(.29,.76,v.y));
       float a=length(v-normalize(vec3(-.052,.239,-1.)));
       // A low shelf of broken, backlit cloud over the station roof.
       vec2 uv=v.xz/(.12+max(.0,v.y)) * vec2(.021,.069);
       float cloud=.61*texture2D(vapour,uv).r+.27*texture2D(vapour,uv*2.7).r+
         .12*texture2D(vapour,uv*7.1).r;
+      vec2 pin=vec2(atan(v.x,v.z),v.y)*124.;
+      float chance=texture2D(vapour,(floor(pin)+.5)/128.).r;
+      float stars=smoothstep(.957,1.,chance)*(1.-smoothstep(.0,.21,length(fract(pin)-.5)));
+      c+=stars*.64*smoothstep(.07,.38,v.y);
       float deck=smoothstep(.43,.71,cloud)*smoothstep(.06,.19,v.y);
       c=mix(c,c*vec3(.67,.68,.81),deck);
-      c+=vec3(.94,.431,.135)*exp(-a*4.6)*(1.-.56*deck);
-      c+=vec3(.91,.735,.535)*(1.-smoothstep(.019,.022,a));
+      c+=vec3(.051,.028,.093)*exp(-a*4.6)*(1.-.86*deck);
+      c+=vec3(.31,.44,.81)*smoothstep(.994,1.,texture2D(vapour,v.xy*2.).r)*smoothstep(.18,.45,v.y);
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`}));
@@ -96,15 +99,17 @@ export function buildCity(scene,env,ctx){
       float light=1.-smoothstep(.065,.19,abs(mod(shopZ-6.1+1.9,3.8)-1.9));
       float falloff=1.-smoothstep(8.,rangeLimit,depth);
       float haze=smoothstep(14.,40.,depth);
-      vec3 color=mix(vec3(.044,.053,.073),vec3(.115,.111,.11),rough)*(.84+.53*(grain-.5)+.22*ridge);
+      vec3 color=mix(vec3(.007,.009,.021),vec3(.018,.019,.025),rough)*(.84+.53*(grain-.5)+.22*ridge);
       color*=1.-shade*(.31+.46*stripe);
       float pools=falloff*(1.-rough)*(.48+.52*ridge);
       float glint=(.12+.78*puddle)*pools*(1.-.8*shade);
-      color+=mix(vec3(.095,.137,.219),vec3(.31,.21,.115),panes)*glint;
-      color+=haze*vec3(.096,.093,.092);
+      color+=mix(vec3(.031,.042,.101),vec3(.23,.121,.09),panes)*glint;
+      color+=haze*vec3(.014,.011,.029);
       color+=vec3(.75,.49,.21)*light*panes*glint*(.4+.84*grain);
+      float bands=exp(-abs(p.x-1.6-.046*(grain+ridge-1.))*1.62)+.55*exp(-abs(p.x+2.42)*2.1);
+      color+=vec3(.76,.11,.29)*bands*glint*(.27+.66*ridge);
       float sun=1.-smoothstep(.018,.111,abs(ray.x+.052+.078*(grain-.5)));
-      color+=vec3(.56,.292,.112)*glint*sun*max(0.,-ray.z);
+      color+=vec3(.41,.069,.195)*glint*sun*max(0.,-ray.z);
       // Paint follows the aggregate, including bare chips at worn edges.
       float crossing=min(abs(p.y+5.1),abs(p.y+18.7));
       float width=abs(p.x+20.);
@@ -125,6 +130,8 @@ export function buildCity(scene,env,ctx){
       float wheel=1.-smoothstep(.2,.48,abs(mz-1.42));
       float body=(1.-smoothstep(.76,1.27,mx))*(1.-smoothstep(1.95,2.52,mz));
       color=mix(color,mix(vec3(.43,.23,.33),vec3(.014,.019,.027),wheel),body*(.18+.36*puddle)*pools);
+      float signLight=smoothstep(.22,.40,shopY)*(1.-smoothstep(3.,4.,shopY))*panes;
+      color+=vec3(.86,.114,.36)*puddle*signLight*falloff*light;
       diffuseColor.rgb=color;
     `);
   };
@@ -151,7 +158,7 @@ export function buildCity(scene,env,ctx){
       vec2 q=fract(uv);
       float facing=dot(N,vec3(.63,.5,.32));
       float r=fract(sin(dot(floor(uv),vec2(33.32,18.79)))*3982.);
-      vec3 c=mix(vec3(.094,.117,.164),vec3(.40,.48,.56),smoothstep(0.,16.,wall.y));
+      vec3 c=mix(vec3(.005,.007,.018),vec3(.033,.035,.068),smoothstep(0.,16.,wall.y));
       c*=.98+.24*facing;
       float w=smoothstep(.045,.065,q.x)*(1.-smoothstep(.94,.96,q.x))*smoothstep(.23,.26,q.y);
       vec3 pane=mix(c*.63,c*1.25,r);
@@ -175,7 +182,7 @@ export function buildCity(scene,env,ctx){
     [-21,-74,9,10,9],[-42,-15,10,8,4.1]
   ])box(blocks,x,h/2,z,w,h,d);
   const warmStone=paint(0xbab1a1),coolStone=paint(0x9d9c9b),reveal=paint(0x5c5960);
-  const unlit=basic(0x404a56),dusk=basic(0x617082),warm=basic(0xd0a778);
+  const unlit=basic(0x111425),dusk=basic(0x24283e),warm=basic(0xd0a778);
   // Four floors. Structural piers and deep lintels form actual reveals,
   // so window light disappears around the corners at a glancing angle.
   function house(x,z,w,d,dir,mat){
@@ -207,7 +214,7 @@ export function buildCity(scene,env,ctx){
         const c=u+bay*.5;
         for(let f=0;f<3;f++){
           const y=5.39+f*2.98;
-          const pane=rand()>.79?warm:(rand()>.46?unlit:dusk);
+          const pane=rand()>.61?warm:(rand()>.46?unlit:dusk);
           part(pane,c,y,.028,bay*.68,1.81,.046);
           part(mullion,c,y,.075,.061,1.78,.048);
           part(mullion,c,y+.43,.075,bay*.65,.063,.048);
@@ -271,7 +278,7 @@ export function buildCity(scene,env,ctx){
   box(windowMat,-15.13,1.83,-7.2,.013,3.31,26.65);
   box(frame,-12.54,3.68,-7.2,7,.32,27.1);
   box(mullion,-12.54,3.493,-7.2,7,.064,27.1);
-  box(gold,-15.88,3.444,-7.2,.059,.048,26.99);
+  box(basic(0xff77ac),-15.88,3.444,-7.2,.059,.048,26.99);
   box(nickel,-12.28,.116,-7.2,6.74,.092,26.98);
   const oak=paint(0x966d50),birch=paint(0xc19d78);
   const bulbs=[];
@@ -319,7 +326,7 @@ export function buildCity(scene,env,ctx){
 
   // The viaduct is open at the camera side. The closer transition column
   // belongs to the camera system so it can also mask the DOM panels.
-  const deck=paint(0x697280),web=paint(0x484f5e),soffit=basic(0x474859);
+  const deck=paint(0x697280),web=paint(0x484f5e),soffit=basic(0x191b2a);
   for(let k=0;k<7;k++){
     const z=-21-k*4;
     box(frame,-15.86,1.51,z,.59,3.02,.52);
@@ -412,7 +419,7 @@ export function buildCity(scene,env,ctx){
   box(gold,-29.86,3.11,-37.6,.024,.044,29.52);
   // Finely divided panes for the station arcade and the little pavilion
   // on the square. All shared materials are batched below.
-  const blue=basic(0x506075), blueLit=basic(0x94a2af);
+  const blue=basic(0x506075), blueLit=basic(0x66728b);
   const wood=paint(0x8e6650),leaf=paint(0x567169),sprout=paint(0x789183);
   function arcade(x,z,n,span,h){
     const l=span*n,mid=z+l*.5;
@@ -491,17 +498,46 @@ export function buildCity(scene,env,ctx){
   for(const [mat,parts] of boxes)add(mergeGeometries(parts),mat);
   instances(stone,paint(0xffffff));
   instances(lamps,basic(0xffffff));
-  scene.fog=new T.FogExp2(0xe4c6ab,.012);
+  // One additive draw for the spill of practical lamps. Quads are placed
+  // at the actual luminaires and depth-tested against the buildings.
+  const lights=[],uvs=[],colors=[];
+  function halo(x,y,z,r,red=1,green=.52,blue=.22){
+    for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
+      lights.push(x,y,z);uvs.push(u*r,v*r,r);colors.push(red,green,blue);
+    }
+  }
+  for(const [x,z] of [[-5.65,-3.6],[5.41,-16.5],[-5.65,-22],[7.48,4.7],[-5.5,6.6]])halo(x,4.65,z,1.52);
+  for(const [x,z] of [[11,-13],[12,-32],[-35,-16.3],[-37,12]]){
+    halo(x,1.6,z+6.6,4,.65,.25,.13);
+  }
+  for(let i=0;i<8;i++){
+    halo(-15.93,3.39,6.1-i*3.8,2.4,.74,.07,.29);
+    halo(-14.65,2.4,4.2-i*3.8,1.88);
+  }
+  halo(-8,11.6,-34,3.8);
+  const bulbsGeo=new T.BufferGeometry();
+  for(const [name,arr] of [['position',lights],['radius',uvs],['tint',colors]])
+    bulbsGeo.setAttribute(name,new T.Float32BufferAttribute(arr,3));
+  const spill=add(bulbsGeo,new T.ShaderMaterial({
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+    vertexShader:`attribute vec3 radius,tint;varying vec2 p;varying vec3 c;
+    void main(){p=radius.xy/radius.z;c=tint;
+      vec4 v=modelViewMatrix*vec4(position,1.);v.xy+=radius.xy;v.z+=.24;
+      gl_Position=projectionMatrix*v;}`,
+    fragmentShader:`varying vec2 p;varying vec3 c;
+      void main(){float a=dot(p,p);gl_FragColor=vec4(c,.32*exp(-a*7.)+.12*exp(-a*65.));}`
+  }));
+  spill.renderOrder=3;
+  scene.fog=new T.FogExp2(0x2d233e,.0095);
   scene.environment=env||reflection();
   scene.environmentRotation.y=.84;
-  scene.environmentIntensity=1.04;
-  scene.add(new T.HemisphereLight(0xfff8ff,0xa7a6bb,1.11));
-  const sun=new T.DirectionalLight(0xffeed9,1.94);sun.position.set(-6,9,4);scene.add(sun,sun.target);
+  scene.environmentIntensity=.62;
+  scene.add(new T.HemisphereLight(0xd3dbff,0xad83a8,.77));
+  const sun=new T.DirectionalLight(0xd4e2ff,1.26);sun.position.set(-6,9,4);scene.add(sun,sun.target);
   return function updateCity(s,pos,bearing,detail=1){
     rangeLimit.value=detail<1?14:24;
     carPos.value.set(pos.x,pos.z);axis.value.set(sin(bearing),cos(bearing));
     const tunnel=T.MathUtils.smoothstep(s,gate-3,gate)*(1-T.MathUtils.smoothstep(s,gate+22,gate+25));
-    sun.intensity=1.94-tunnel*(.46+.33*cos((s-gate)*PI/2));
+    sun.intensity=1.26-tunnel*(.46+.33*cos((s-gate)*PI/2));
   };
 }
-

@@ -1,5 +1,5 @@
 import {sunset} from "./drive-cache.js";
-import {cameraRig,deliveryPose,yardKit} from './rig.js';
+import {cameraRig,deliveryPose,yardKit,ropes} from './rig.js';
 import {buildCity} from './city.js';
 import * as T from './assets/vendor/three/three.module.min.js';
 import { HDRLoader } from './assets/vendor/three/loaders/HDRLoader.js';
@@ -57,60 +57,44 @@ function batchParts(parent,skip=[]){
     for(const g of parts)g.dispose();
   }
 }
-// A world-locked steel flange. Both the occlusion in the WebGL view and
-// the two HTML crop edges come from its actual projected corners.
+// The canopy ends directly above the reading panels. Project the two
+// long edges of its actual illuminated face into CSS screen coordinates.
 function makePier(scene){
-  const node=new T.Group();
-  scene.add(node);
-  const W=.078,D=.044;
-  const metal=new T.MeshStandardMaterial({color:0x36404d,roughness:.36,metalness:.67});
-  const edge=new T.MeshStandardMaterial({color:0x8895a4,roughness:.27,metalness:.65});
-  const fluting=new T.MeshStandardMaterial({color:0x252731,metalness:.27});
-  const trim=new T.MeshBasicMaterial({color:0xffe6bd});
-  function add(w,h,d,x,y,z,mat){
-    const part=new T.Mesh(new T.BoxGeometry(w,h,d),mat);
-    part.position.set(x,y,z);node.add(part);
+  const node=new T.Group();scene.add(node);
+  const W=.045, L=3.4, height=.017;
+  const metal=new T.MeshStandardMaterial({color:0x343243,metalness:.8,roughness:.36});
+  const light=new T.MeshBasicMaterial({color:0xff9dbe});
+  const cap=new T.MeshBasicMaterial({color:0x70647d});
+  for(const [x,z,width,depth,mat] of [[0,0,W,height,metal],[-.018,.009,.003,.001,cap],[.016,.009,.002,.001,light],[-.004,.009,.012,.001,new T.MeshBasicMaterial({color:0x15131c})]]){
+    const part=new T.Mesh(new T.BoxGeometry(width,L,depth),mat);
+    part.position.set(x,-L/2,z);node.add(part);
   }
-  add(W,3.8,D-.008,0,1.56,0,metal);
-  add(.05,3.8,.002,0,1.56,.019,fluting);
-  for(const sign of [-1,1])add(.008,3.8,D,sign*.035,1.56,0,edge);
-  add(.002,3.8,.002,-.029,1.56,.022,trim);
-  for(let i=0;i<6;i++)add(.054,.009,.005,0,.18+i*.395,.02,edge);
-  batchParts(node);
-  const proj=new V();
-  return {
-    follow(post,m,az,pos,dist,width){
-      node.visible=false;
-      if(!post)return az;
-      const diff=m-post;
-      if(diff<-.9||diff>.9)return az;
-      const pivot=point(stations[0]+post);
-      const shop=post<65;
-      const rot=yaw(stations[0]+post)+(shop?89:129)*PI/180;
-      metal.color.setHex(shop?0x644939:0x36404d);
-      edge.color.setHex(shop?0xd4ac76:0x8895a4);
-      trim.color.setHex(shop?0xffdb83:0xffe6bd);
-      node.position.copy(pivot).add(new V(sin(rot)*(dist-.72),0,cos(rot)*(dist-.72)));
-      node.rotation.y=rot;
-      node.visible=Math.abs(diff)<=.391;
-      // The outside camera curves around the post as the car passes it.
-      const offset=node.position.clone().sub(pos);
-      const r=offset.length(),direction=atan2(offset.x,offset.z);
-      const dx=T.MathUtils.clamp(diff/.78,-.5,.5)*1.32*width/dist;
-      const turn=Math.atan(dx*(dist-r)/r);
-      const delta=direction+turn-az;
-      return az+atan2(sin(delta),cos(delta))*(1-smooth(.39,.89,Math.abs(diff)));
-    },
-    edges(camera,w){
-      if(!node.visible)return null;
-      let left=Infinity,right=-Infinity;
-      for(const x of [-W/2,W/2])for(const z of [-D/2,D/2]){
-        proj.set(x,1,z).applyMatrix4(node.matrixWorld).project(camera);
-        const px=(1+proj.x)*w*.5;
-        left=Math.min(left,px);right=Math.max(right,px);
-      }
-      return {left,right};
+  const v=new V();
+  return function project(post,m,camera,w,h,y){
+    node.visible=!!post&&Math.abs(m-post)<=.391;
+    if(!node.visible)return null;
+    const shop=post<65;
+    light.color.setHex(shop?0xffd0a6:0xff83ac);
+    const fraction=(m-post)/.78+.5;
+    const slope=shop?.52:.74;
+    const guard=65+slope*(h-y);
+    const px=w+guard-(w+guard+70)*fraction;
+    const front=.78,scale=2*front*Math.tan(camera.fov*PI/360)/h;
+    const d=camera.projectionMatrix.elements;
+    node.quaternion.copy(camera.quaternion);
+    node.rotateZ(-Math.atan(slope));
+    node.position.set((px-w/2+d[8]*w/2)*scale,(h/2-y+17+d[9]*h/2)*scale,-front);
+    node.position.applyMatrix4(camera.matrixWorld);
+    node.updateMatrixWorld(true);
+    function edge(x){
+      const a=v.set(x,0,height*.5).applyMatrix4(node.matrixWorld).project(camera);
+      const x0=(a.x+1)*w/2,y0=(1-a.y)*h/2;
+      const b=v.set(x,-L,height*.5).applyMatrix4(node.matrixWorld).project(camera);
+      const dx=((b.x+1)*w/2-x0)/((1-b.y)*h/2-y0);
+      return [x0+(y-y0)*dx,dx];
     }
+    const [left,dx]=edge(-W/2),[right]=edge(W/2);
+    return {left,right,dx};
   };
 }
 function freight(scene){
@@ -120,16 +104,41 @@ function freight(scene){
   const pearl=metal(0x292c37,.45),trim=metal(0x495362,.27),inner=metal(0x171820),steel=metal(0x555c69,.33);
   const black=metal(0x0e1219),alloy=metal(0x858d99,.31),pink=new T.MeshBasicMaterial({color:0xff9cb9});
   const batches=new Map();
-  yardKit((x,y,z,w,h,d,c)=>{
-    if(!batches.has(c))batches.set(c,[]);
-    batches.get(c).push(new T.BoxGeometry(w,h,d).translate(x,y,z));
-  });
+  function addKit(color,g){
+    if(!batches.has(color))batches.set(color,[]);
+    batches.get(color).push(g);
+  }
+  const up=new V(0,1,0),dir=new V(),mid=new V(),rot=new T.Quaternion();
+  function line(a,b,r,mesh){
+    dir.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]);const length=dir.length();
+    mid.fromArray(a).addScaledVector(dir,.5);
+    rot.setFromUnitVectors(up,dir.normalize());
+    if(mesh){
+      mesh.quaternion.copy(rot);mesh.position.copy(mid);mesh.scale.set(r,length,r);
+    }else return new T.BoxGeometry(r,length,r).applyQuaternion(rot).translate(mid.x,mid.y,mid.z);
+  }
+  yardKit((x,y,z,w,h,d,c)=>addKit(c,new T.BoxGeometry(w,h,d).translate(x,y,z)),
+    (a,b,r,c)=>addKit(c,line(a,b,r)));
   const yard=new T.Group();scene.add(yard);
+  const finish=c=>[0xffe6bc,0xff82b5,0xc45379,0x9b8399].includes(c)?new T.MeshBasicMaterial({color:c}):new T.MeshLambertMaterial({color:c});
   for(const [color,parts] of batches){
-    yard.add(new T.Mesh(mergeGeometries(parts),color===0xffe6bc?new T.MeshBasicMaterial({color}):new T.MeshLambertMaterial({color})));
+    yard.add(new T.Mesh(mergeGeometries(parts),finish(color)));
     for(const g of parts)g.dispose();
   }
-  const wires=[];
+  const wires=[],cube=new T.BoxGeometry(),cables=new T.InstancedMesh(cube,finish(0x95889e),16);
+  cables.frustumCulled=false;yard.add(cables);
+  const dummy=new T.Object3D();
+  function hoist(u){
+    let n=0,i=0;
+    ropes(u,(x,y,z,b,h,d,c)=>{
+      if(!wires[i]){
+        const block=new T.Mesh(new T.BoxGeometry(b,h,d),finish(c));yard.add(block);wires.push(block);
+      }
+      wires[i++].position.set(x,y,z);
+    },(a,b,r)=>{line(a,b,r,dummy);dummy.updateMatrix();cables.setMatrixAt(n++,dummy.matrix)});
+    cables.count=n;cables.instanceMatrix.needsUpdate=true;
+  }
+  hoist(0);
   const baseShadow=new T.Mesh(new T.PlaneGeometry(4.35,7.8),new T.ShaderMaterial({
     uniforms:{alpha:{value:.75}},transparent:true,depthWrite:false,
     vertexShader:`varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -175,8 +184,6 @@ function freight(scene){
     for(const y of [.14,2.33])part(box,steel,.17,.13,.06,sign*1.4,y,3.11);
   }
   for(const x of [-1.25,1.25])for(const z of [-2.84,2.88]){
-    const cable=new T.Mesh(new T.CylinderGeometry(.012,.018,10,8),black);
-    cable.position.set(x,3.54,z);box.add(cable);wires.push(cable);
     part(box,black,.19,.107,.18,x,2.497,z);
     part(box,trim,.066,.148,.066,x,2.595,z);
     part(box,black,.21,.08,.23,x,.032,z);
@@ -194,6 +201,10 @@ function freight(scene){
   for(const x of [-1.04,1.04]){
     part(ramp,alloy,.038,2.25,.04,x,1.17,.15);
     for(const y of [.28,1.04,2.03])part(ramp,steel,.098,.046,.048,x,y,.16);
+  }
+  for(const side of [-1,1]){
+    ribs(ramp,trim,32,.59,.019,.012,i=>[side*.84,.046+i*.071,-.028]);
+    part(ramp,pink,.012,2.29,.013,1.278*side,1.16,-.024);
   }
   const bolts=[];
   for(const side of [-1,1]){
@@ -225,7 +236,7 @@ function freight(scene){
   box.add(beams);
   const streak=part(ramp,new T.MeshBasicMaterial({color:0xff97bc,transparent:true,opacity:.83}),.038,2.04,.003,-1.34,1.15,.149);
   const seam=part(box,glow,2.76,.026,.056,0,.002,3.129);
-  batchParts(box,[...wires,seam]);batchParts(ramp,[streak]);
+  batchParts(box,[seam]);batchParts(ramp,[streak]);
   return (v,active,exit)=>{
     box.visible=yard.visible=baseShadow.visible=puddle.visible=active;
     if(!active)return;
@@ -236,7 +247,7 @@ function freight(scene){
     const {lift,swing,lock,hook}=deliveryPose(v);
     box.position.y=lift;
 
-    baseShadow.material.uniforms.alpha.value=.96-.8*lift;
+    baseShadow.material.uniforms.alpha.value=.95-.22*lift;
     puddle.material.uniforms.lift.value=lift;
     puddle.material.uniforms.door.value=swing;
     seam.visible=v<.45;
@@ -244,8 +255,7 @@ function freight(scene){
     streak.position.x=2.57*smooth(.437,.501,v)-1.285;
     bolts.forEach((bolt,i)=>bolt.rotation.z=(i?-1:1)*1.32*lock);
     ramp.rotation.x=swing*PI*.5;
-    const upper=4.75-lift,lower=lerp(2.56,upper,hook);
-    for(const w of wires){w.scale.y=Math.max(.0001,(upper-lower)*.1);w.position.y=(upper+lower)*.5;w.visible=hook<1}
+    hoist(v);
   };
 }
 
@@ -284,7 +294,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
   // Compile off the UI thread, including the door and close-up materials.
   camera.position.set(1,1,13);camera.lookAt(0,1,-9);
   await renderer.compileAsync(scene,camera);
-  return function drive({m,post},center,w,h,opening=1){
+  return function drive({m,post,stage,offsetX=0,detail=1},center,w,h,opening=1){
     if(w!==oldW||h!==oldH){
       const ratio=Math.min(2,Math.max(1.25,dpr),Math.sqrt((w>700?1300000:510000)/(w*h)));
       renderer.setDrawingBufferSize(w,h,ratio);
@@ -295,7 +305,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
     const bearing=yaw(s),curve=(yaw(s+.8)-yaw(s-.8))/1.6;
     const pos=point(s),under=smooth(gate-3,gate,s)*(1-smooth(gate+22,gate+25,s));
     const shade=under*(.39+.22*cos((s-gate)*PI/2));
-    updateCity(s,pos,bearing,1);
+    updateCity(s,pos,bearing,detail);
 
     container?.(opening,m<22,m+9);
     model.car.visible=opening>.49;
@@ -305,9 +315,9 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
     const bounce=Math.exp(-((m+5.25)**2)*7)*Math.sin((m+5.38)*6);
     model.car.position.y=lift+.014*bounce+deliveryPose(opening).lift;
     model.car.rotation.x=.009*bounce;
-    model.drive(m+9,curve,bearing,shade,smooth(206.5,208,m),s-gate,1-exit,opening,post&&post<65?m-post:30);
-    const {distance,elevation,focus,viewWidth,angle,aimY,shift}=cameraRig(m,w,opening);
-    const az=pier.follow(post,m,bearing+angle,pos,distance,viewWidth);
+    model.drive(m+9,curve,bearing,shade,smooth(206.5,208,m),s-gate,1-exit,opening,post?m-post:30);
+    const {distance,elevation,focus,viewWidth,angle,aimY,shift}=cameraRig(m,w,opening,h);
+    const az=bearing+angle;
     model.selectFaces(sin(az-bearing)*distance,elevation,cos(az-bearing)*distance);
     const aim=pos.clone();
     aim.y=aimY;
@@ -315,9 +325,11 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
     camera.lookAt(aim);
     camera.aspect=w/h;
     camera.fov=360/PI*Math.atan(viewWidth*h/(2*w*camera.position.distanceTo(aim)));
-    camera.setViewOffset(w,h,-w*shift,h*.5-center+(aim.y-focus)*w/viewWidth,w,h);
-    camera.updateProjectionMatrix();renderer.render(scene,camera);
-    return pier.edges(camera,w);
+    camera.setViewOffset(w,h,-w*shift-offsetX,h*.5-center+(aim.y-focus)*w/viewWidth,w,h);
+    camera.updateMatrixWorld(true);
+    const edge=pier(post,m,camera,w,h,stage);
+    renderer.render(scene,camera);
+    return edge;
   };
 }
 
