@@ -3,7 +3,7 @@ const {sin,cos,hypot,PI}=Math;
 const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
 export function deliveryPose(u){
   const lift=3.45*(1-smooth(0,.45,u));
-  return {lift,swing:smooth(.49,.70,u),lock:smooth(.45,.503,u),hook:smooth(.45,.67,u)};
+  return {lift,swing:smooth(.49,.70,u),lock:smooth(.45,.503,u),hook:smooth(.483,.69,u)};
 }
 // Sample the support points of the coupe, including both contact patches,
 // bumper corners and the roof arc, in the camera's own perspective.
@@ -15,7 +15,7 @@ for(const k of [-1,1]){
 export function cameraRig(m,w,entry=1,h=844){
   const exit=smooth(-8.98,-3.3,m),pan=smooth(0,40,m),turn=smooth(60.1,68,m);
   const bay=smooth(87,142.9,m),look=smooth(166,208,m);
-  const dolly=1-smooth(-.01,.69,entry);
+  const dolly=1-smooth(-.028,.69,entry);
   const distance=7.30+22.9*dolly**1.18+.68*(1-exit)+1.35*pan-.65*turn+4.4*bay-4.1*look;
   const elevation=.92+5.73*(1-smooth(.015,.66,entry))+.32*exit+.38*pan-.52*turn+2.94*bay-1.82*look;
   const angle=(8.5+15*(1-smooth(.04,.64,entry))+40*exit-10.5*smooth(-3.3,0,m)+51*pan+40*turn+115*bay-91*look)*PI/180;
@@ -51,6 +51,16 @@ export function yardKit(box,beam){
     box(x,y+.12,z,1.8,.101,1.8,dusk);
     if(!(i%3))box(x,y+.16,z+.91,1.81,.062,.032,pink);
   }
+  // Foundation pads, service ladder and the safety cage.
+  box(x,.17,z,3.65,.34,3.18,iron);
+  for(const a of [-1,1]){
+    box(x+a*1.35,.27,z,.31,.54,3.04,rim);
+    box(x+a*.24,7.91,z+.39,.048,15.28,.05,iron);
+    box(x+a*1.46,16.71,z+1.18,.047,1.28,.047,rim);
+    beam([x+a*1.44,.36,z+1.31],[x+a*.77,2.64,z+.81],.194,red);
+  }
+  for(let j=0;j<39;j++)box(x,.62+j*.38,z+.39,.51,.041,.046,rim);
+  box(x,17.27,z+1.18,3.46,.062,.054,rim);
   // Slewing ring, counterweights, operator cabin and overhead stays.
   box(x,15.92,z,3.8,.58,2.52,dusk);
   box(x,15.76,z+1.27,3.8,.07,.07,lit);
@@ -76,7 +86,7 @@ export function yardKit(box,beam){
   for(const a of [-.51,.51])box(a,15.85,z+.64,.18,.11,.14,lit);
   // Near awning, lamps and foreground rail.
   for(const k of [0,1,2]){
-    box(5.24,8.88+.23*k,15.22-.85*k,4,.26,.81,iron);
+    box(5.19,8.88+.23*k,15.22-.85*k,4,.26,.81,iron);
     box(7.19,8.72+.23*k,15.22-.85*k,.1,.049,.79,lit);
   }
   for(const [a,b] of [[-5.65,-3.6],[5.41,-16.5],[-5.65,-22],[7.48,4.7],[-5.5,6.6]]){
@@ -95,7 +105,8 @@ export function ropes(u,box,beam){
     for(const j of [-1,1]){
       const zz=z+(j===1?2.88:-2.84);
       const end=[1.25*k,lift+2.59+hook*7.7,zz-j*hook*2.35];
-      const mid=[k*(.69+.38*hook),.5*(Y-.54+end[1])-.6*hook, (z+end[2])*.5];
+      const slack=smooth(.45,.483,u)*(1-hook);
+      const mid=[k*((1.25-1.25*hook)*.5+.18*slack),.5*(Y-.5+end[1])-.29*slack-.12*hook, (z+end[2])*.5];
       beam([0,Y-.5,z],mid,.04,dark);
       beam(mid,end,.04,dark);
     }

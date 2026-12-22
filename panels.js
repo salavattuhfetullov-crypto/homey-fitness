@@ -4,45 +4,70 @@ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const still=matchMedia("(prefers-reduced-motion: reduce)");
 const idle={transitions:[],planTransitions:[],update(){}};
 let focusCard;
-function split(edge,ratio,rect,room,shop){
-  const dx=edge?.dx??(shop?-.52:-.74);
-  const gutter=70-dx*(room+88);
-  const x=rect.width+gutter-(rect.width+gutter+70)*ratio;
-  return {dx,l:(edge?.left??x-12)-rect.left,r:(edge?.right??x+12)-rect.left};
-}
-// Rasterise the same diagonal aperture once per crossing. Moving the
-// aperture and its contents by opposite amounts keeps the text stationary.
-function reveal(frame,current,entering,passing,pair,offset,room,y){
-  const face=frame.firstElementChild;
-  const state=current?(passing?"out":"read"):entering?"in":"hidden";
-  const changed=frame.dataset.shutter!==state;
-  if(changed){
-    frame.dataset.shutter=state;
-    frame.classList.toggle("in-frame",state!=="hidden");
-    frame.style.pointerEvents=state==="hidden"?"none":"";
-    if(state==="hidden"||state==="read"){
-      frame.style.clipPath=current?"none":"inset(50%)";
-      face.style.transform="none";
-      frame.style.transform="none";
+const ease=(a,b,x)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u)};
+const faces=new WeakMap();
+function face(frame){
+  if(faces.has(frame))return faces.get(frame);
+  const card=frame.querySelector(".day-card,.core-card");
+  const title=card.querySelector("h3,h2");
+  const chars=[];
+  // Preserve word wrapping and a single accessible name.
+  for(const word of title.textContent.split(/(\s+)/)){
+    if(!chars.length)title.replaceChildren();
+    if(!word.trim()){title.append(word);continue}
+    const group=document.createElement("span");
+    group.className="lit-word";
+    for(const ch of word){
+      const letter=document.createElement("span");
+      letter.textContent=ch;chars.push(letter);group.append(letter);
     }
+    title.append(group);
   }
-  if(state==="hidden")return;
-  if(state==="read"){
-    frame.style.transform=y?"translate3d(0,"+y+"px,0)":"none";
-    return;
+  const f={card,chars,copy:card.querySelectorAll(".day-copy p,ul"),drawer:frame.querySelector("#day-drawer")};
+  faces.set(frame,f);return f;
+}
+function reset(frame){
+  frame.removeAttribute("inert");frame.classList.remove("in-frame");
+  frame.style.removeProperty("visibility");frame.style.removeProperty("pointer-events");
+  frame.style.removeProperty("transform");delete frame.dataset.shutter;
+  const f=faces.get(frame);
+  if(!f)return;
+  f.card.style.removeProperty("--wash");f.card.style.removeProperty("--drift");
+  for(const el of [...f.chars,...f.copy,...frame.querySelectorAll("#day-drawer")]){
+    el.style.removeProperty("opacity");el.style.removeProperty("transform");
   }
-  const x=entering?pair.r:pair.l;
-  // The face is inside the aperture on the incoming side.
-  const a=offset-12,b=offset+room+100;
-  const dx=Math.round(pair.dx*10000)/10000;
-  const end=entering?"6000px":"-6000px";
-  const shape=[a,b,dx,end].join("/");
-  if(changed||frame.dataset.shape!==shape){
-    frame.dataset.shape=shape;
-    frame.style.clipPath="polygon("+end+" "+a+"px,"+(-dx*12)+"px "+a+"px,"+dx*(room+100)+"px "+b+"px,"+end+" "+b+"px)";
+  f.key=null;
+}
+function reveal(frame,show,t,y){
+  if(frame.dataset.shutter!==(show?"read":"hidden")){
+    frame.dataset.shutter=show?"read":"hidden";
+    frame.classList.toggle("in-frame",show);
+    frame.inert=!show;
+    frame.style.visibility=show?"visible":"hidden";
+    frame.style.pointerEvents=show?"":"none";
   }
-  frame.style.transform="translate3d("+x+"px,"+y+"px,0)";
-  face.style.transform="translate3d("+(-x)+"px,0,0)";
+  if(!show)return;
+  const f=face(frame);
+  const drawer=frame.querySelector("#day-drawer");
+  frame.style.transform=y?"translate3d(0,"+y+"px,0)":"none";
+  if(f.key===t&&drawer===f.drawer)return;
+  f.key=t;f.drawer=drawer;
+  const enter=t>=.405;
+  const level=enter?ease(.45,.66,t):1-ease(.25,.405,t);
+  f.card.style.setProperty("--wash",String(Math.sin(t*Math.PI)**2));
+  f.card.style.setProperty("--drift",(t*30-15)+"%");
+  for(const el of f.copy){
+    el.style.opacity=level;
+    el.style.transform=level===1?"none":"translate3d(0,"+((enter?8:-8)*(1-level))+"px,0)";
+  }
+  if(drawer)drawer.style.opacity=level;
+  for(let i=0;i<f.chars.length;i++){
+    const d=.076*i/f.chars.length;
+    const a=enter?ease(.405+d,.51+d,t):1-ease(.23+d,.329+d,t);
+    const el=f.chars[i];
+    el.style.opacity=a;
+    el.style.transform=a===1?"none":"translate3d(0,"+((enter?8:-8)*(1-a))+"px,0)";
+  }
 }
 document.addEventListener("focusin",event=>focusCard?.(event));
 
@@ -59,7 +84,7 @@ function measurePlan(y,w,room,crossing,active){
     body?.style.removeProperty("clip-path");
     rail.style.removeProperty("--room");
     for(const sheet of sheets){
-      sheet.classList.remove("in-frame");delete sheet.dataset.shutter;sheet.firstElementChild.style.removeProperty("transform");
+      reset(sheet);
       sheet.removeAttribute("style");
       sheet.parentElement.removeAttribute("style");
     }
@@ -105,7 +130,7 @@ function measurePlan(y,w,room,crossing,active){
   });
   let signature="";
   let lastCrop=-1;
-  function update(top,edge){
+  function update(top){
     const i=Math.max(0,views.findLastIndex(v=>top>=v.read));
     const view=views[i];
     if(drawer){
@@ -119,16 +144,13 @@ function measurePlan(y,w,room,crossing,active){
       }
     }
     const passing=i<sheets.length-1 && top>=view.from;
-    const pair=split(edge,(top-view.from)/crossing,rect,room,true);
-    const {l:left,r:right}=pair;
+    const t=passing?clamp((top-view.from)/crossing,0,1):0;
     const rise=passing?view.to-top:0;
-    const stamp=passing?[i,left,right,rise].join("/"):i;
+    const stamp=i+"/"+t;
     if(stamp===signature)return;
     signature=stamp;
-    for(const [index,sheet] of sheets.entries()){
-      const current=index===i,entering=index===i+1&&passing;
-      reveal(sheet,current,entering,passing,pair,current?view.overflow:0,room,entering?-rise:0);
-    }
+    const selected=t>=.405?i+1:i;
+    sheets.forEach((frame,index)=>reveal(frame,index===selected,t,index===i+1?-rise:0));
   }
   function focus(event){
     const target=event.target;
@@ -158,7 +180,9 @@ export function measurePanels(y,w,h){
     focusCard=null;
     for(const card of cards){
       const frame=card.parentElement;
-      frame.removeAttribute("style");delete frame.dataset.shutter;
+      reset(frame);
+      card.querySelector(".core-check").style.removeProperty("transform");
+      card.querySelector("ul").style.removeProperty("clip-path");
       frame.classList.remove("in-frame");
       card.style.removeProperty("transform");
     }
@@ -173,7 +197,7 @@ export function measurePanels(y,w,h){
     const height=card.offsetHeight,overflow=Math.max(0,height-room);
     const read=cursor;
     // Allow every cue and the check button to clear the navigation bar
-    // before the nearest pillar begins to mask this card.
+    // before the next instruction enters.
     const from=read+overflow+(i===0?100:125);
     const to=from+crossing;
     if(i<cards.length-1){
@@ -197,23 +221,30 @@ export function measurePanels(y,w,h){
       window.scrollTo({top:view.read+view.overflow,behavior:"instant"});
   };
   let signature="";
-  function update(top,edge){
+  function update(top){
     const i=Math.max(0,views.findLastIndex(v=>top>=v.read));
     const view=views[i];
     const passing=i<cards.length-1 && top>=view.from;
     const dy=i===cards.length-1?0:Math.round(clamp(top-view.read,0,view.overflow));
-    const pair=split(edge,(top-view.from)/crossing,rect,room,false);
-    const {l:left,r:right}=pair;
-    const stamp=passing?[i,dy,left,right].join("/"):i+"/"+dy;
+    const t=passing?clamp((top-view.from)/crossing,0,1):0;
+    const stamp=i+"/"+dy+"/"+t;
     if(stamp===signature)return;
     signature=stamp;
-    for(const [index,card] of cards.entries()){
-      const current=index===i,entering=index===i+1&&passing;
-      reveal(card.parentElement,current,entering,passing,pair,current?dy:0,room,current?-dy:0);
-    }
+    const selected=t>=.405?i+1:i;
+    cards.forEach((card,index)=>{
+      const slide=index===i?dy:0;
+      reveal(card.parentElement,index===selected,t,-slide);
+      if(index===selected){
+        // The last instruction scrolls in the normal flow. Never clip its tail.
+        const lift=index===cards.length-1?0:Math.max(0,views[index].overflow-slide);
+        const check=card.querySelector(".core-check");
+        check.style.transform=lift?"translate3d(0,-"+lift+"px,0)":"none";
+        card.querySelector("ul").style.clipPath=lift?"inset(0 -8px "+lift+"px -8px)":"none";
+      }
+    });
   }
-  return {transitions,planTransitions:plan.transitions,update(top,edge){
-    plan.update(top,edge);
-    update(top,edge);
+  return {transitions,planTransitions:plan.transitions,update(top){
+    plan.update(top);
+    update(top);
   }};
 }

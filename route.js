@@ -20,7 +20,7 @@ import {measurePanels} from "./panels.js";
 import {preview,disposePreview} from "./entry.js";
 const smooth=(a,b,x)=>{const u=clamp((x-a)/(b-a));return u*u*(3-2*u)};
 const rail=document.querySelector(".city-line");
-let drive,loading=false,raf=0,last="",layout,dirty=true,anchor=null,leaving=null,edge=null;
+let drive,loading=false,raf=0,last="",layout,dirty=true,anchor=null,leaving=null;
 // The last 30% of the delivery is the first nine metres of travel.
 // Each crossing has a fixed physical location even if the instructions wrap.
 export function trip(phase,entry,top,panels,stops){
@@ -91,7 +91,10 @@ function measure(){
     return {el,end:top+r.bottom-y-(el.matches('.exercise')?58:0)};
   });
   layoutID++;
-  layout={w,h,y,lineWidth:rail.getBoundingClientRect().width,crops:[],panels,sections,stops,items,arrow:app.querySelector(".go-down")};
+  const safe=getComputedStyle(gauge);
+  const insetY=(parseFloat(safe.paddingTop)-parseFloat(safe.paddingBottom))/2;
+  const insetX=(parseFloat(safe.paddingLeft)-parseFloat(safe.paddingRight))/2;
+  layout={w,h,y,insetX,insetY,lineWidth:rail.getBoundingClientRect().width,crops:[],panels,sections,stops,items,arrow:app.querySelector(".go-down")};
   dirty=false;
 }
 export function zoneAt(top){
@@ -126,7 +129,7 @@ export function pinRoute(){
   };
 }
 // Tag poses so late worker replies cannot affect a newly measured layout.
-let worker,started=false,draws=0,layoutID=0,edgeReply=null;
+let worker,started=false,draws=0,layoutID=0,panelReply=null;
 let quality=1,delivered=0,pressure=0;
 function pace(){
   const time=performance.now(),dt=time-delivered;
@@ -154,17 +157,21 @@ function captions(phase){
   if(tick.textContent!==step)tick.textContent=step;
   for(let i=0;i<2;i++){
     const el=chapter.children[1+i],k=i?b:a;
-    if(el.textContent!==titles[k])el.textContent=titles[k];
-    const visible=k!==0&&(i?swap>0&&a<4:swap<1||a===4);
-    el.hidden=!visible;
-    if(!visible)continue;
-    const cut=120-145*swap;
-    el.style.clipPath=a===4?"none":i?
-      "polygon("+cut+"% 0,110% 0,110% 100%,"+(cut-22)+"% 100%)":
-      "polygon(-10% 0,"+cut+"% 0,"+(cut-22)+"% 100%,-10% 100%)";
-    const fill=i?smooth(.46,.996,swap):1;
-    el.style.setProperty("--fill",fill.toFixed(3));
-    el.style.transform="translate3d("+((i?1-swap:a===4?0:-swap)*9)+"%,0,0)";
+    if(el.textContent!==titles[k]){
+      el.replaceChildren(...Array.from(titles[k],ch=>{
+        const c=document.createElement("i");c.textContent=ch;return c;
+      }));
+    }
+    const show=k!==0&&(i?swap>=.5&&a<4:swap<.5||a===4);
+    el.hidden=!show;
+    if(!show)continue;
+    const letters=el.children;
+    for(let n=0;n<letters.length;n++){
+      const d=.17*n/letters.length;
+      const v=a===4?1:i?smooth(.5+d,.83+d,swap):1-smooth(d,.33+d,swap);
+      letters[n].style.opacity=v;
+      letters[n].style.transform=v===1?"none":"translateY("+((i?8:-8)*(1-v))+"px)";
+    }
   }
   chapter.style.opacity=String(smooth(.74,.84,now));
 }
@@ -187,7 +194,7 @@ async function load(main=false){
   loading=true;
   if(!main&&canvas.transferControlToOffscreen&&typeof Worker!=="undefined"){
     function retry(e){
-      worker?.terminate();worker=null;drive=null;started=loading=false;edgeReply=null;last="";
+      worker?.terminate();worker=null;drive=null;started=loading=false;panelReply=null;last="";
       console.warn("Local WebGL renderer",String(e));
       const replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;
       invalidate();load(true);
@@ -206,8 +213,8 @@ async function load(main=false){
         stage.dataset.draws=++draws;
         if(!media.matches&&!document.hidden&&data.id===layoutID){
           if(!stage.classList.contains("ready")&&(Math.abs(data.top-scrollY)<8||data.open))finish();
-          if(stage.classList.contains("ready")&&data.edge&&layout.crossingPost===data.post){
-            edgeReply=data;
+          if(stage.classList.contains("ready")&&data.post!=null&&layout.crossingPost===data.post){
+            panelReply=data;
             requestFrame();
           }
         }
@@ -238,9 +245,9 @@ function paint(now){
   const m=journey.m;
   const vv=window.visualViewport;
   const vh=vv?.height||h;
-  const middle=vh*.5+(vv?.offsetTop||0);
+  const middle=vh*.5+(vv?.offsetTop||0)+layout.insetY;
   const center=mix(h*(w>700?.48:.403),middle,smooth(.02,.71,entry));
-  journey.offsetX=(vv?vv.offsetLeft+vv.width*.5:w*.5)-w*.5;
+  journey.offsetX=(vv?vv.offsetLeft+vv.width*.5:w*.5)-w*.5+layout.insetX;
   journey.stage=y;
   journey.detail=quality;
   if(!media.matches){
@@ -248,8 +255,7 @@ function paint(now){
     const cover=layout.sections[0];
     if(entry<.22||layout.entry==null||layout.entry<.22){
       const fade=1-smooth(.015,.187,entry);
-      const cut=130-170*smooth(.02,.18,entry);
-      cover.style.setProperty("--cut",cut+"%");
+
       cover.style.setProperty("--cover",Math.min(1,fade*2));
       cover.style.setProperty("--hold",Math.min(top,260)+"px");
       cover.style.visibility=fade?"visible":"hidden";
@@ -302,34 +308,33 @@ function paint(now){
       if(onMark)arrival.style.top=center+"px";
     }
     if(quick&&(!arrival||arrival.hidden||!arrival.naturalWidth))preview(w,h,center,entry,m);
-    layout.panels.update(top,null);
+    layout.panels.update(top);
     if(!drive||media.matches)return;
   }
   const signature=[m,journey.post,center,w,h,entry,journey.offsetX,y].join("/");
   if(worker){
-    // Leave hit targets live even when the GPU is still delivering an
-    // earlier view. Use the measured 3D edges during the actual crossing.
+    // Couple each text phase to the pose actually submitted by the worker.
     const crossing=journey.post!=null&&Math.abs(m-journey.post)<=.391;
     layout.crossingPost=crossing?journey.post:null;
-    if(!crossing)layout.panels.update(top,null);
+    if(!crossing||!stage.classList.contains("ready"))layout.panels.update(top);
     if(signature!==last){
       sendPose([journey,center,w,h,entry],top);
       last=signature;
     }
-    if(edgeReply){
-      if(edgeReply.id===layoutID&&layout.crossingPost===edgeReply.post)
-        layout.panels.update(edgeReply.top,edgeReply.edge);
-      edgeReply=null;
+    if(panelReply){
+      if(panelReply.id===layoutID&&layout.crossingPost===panelReply.post)
+        layout.panels.update(panelReply.top);
+      panelReply=null;
     }
     return;
   }
   if(signature!==last||!stage.classList.contains("ready")){
     try{
-      edge=drive(journey,center,w,h,entry);
+      drive(journey,center,w,h,entry);
       finish();last=signature;
     }catch(e){fallback(e);requestFrame();return}
   }
-  layout.panels.update(top,edge);
+  layout.panels.update(top);
 }
 media.addEventListener("change",()=>{last="";invalidate();load()});
 

@@ -140,7 +140,6 @@ body :is(.dialog-panel,.guide-dialog,.modal-panel,.guide-content,.guide-body,dia
  #overview .training-poster{background:linear-gradient(45deg,#080811a6,transparent 45%)}
 }
 
-#overview .poster-copy{clip-path:polygon(-5% -5%,var(--cut,130%) -5%,calc(var(--cut,130%) - 22%) 105%,-5% 105%)}
 @media(min-width:701px){
  #app .exercise-head .rep-chip{grid-row:2;grid-column:2}
  #app .exercise-controls{grid-column:2}
@@ -158,3 +157,30 @@ body :is(.dialog-panel,.guide-dialog,.modal-panel,.guide-content,.guide-body,dia
 
 .coast .arrival{position:absolute;left:0;transform:translateY(-50%);width:100%;height:auto;max-height:none;pointer-events:none}
 .coast .arrival[hidden]{display:none}
+.chapters b{color:var(--ink);-webkit-text-stroke:0}
+.chapters b>i{display:inline-block;font:inherit}
+@media(max-width:700px){
+  #app #plan-days .day-card[aria-expanded=false]{grid-template-rows:auto minmax(110px,auto) auto}
+  #app #plan-days .day-action{min-height:48px}
+}
+@media(max-height:700px){
+  #app #plan-days .day-card[aria-expanded=false]{grid-template-rows:auto minmax(92px,auto) auto}
+}
+
+.frame-height{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+
+/* Let the action clear the home bar even on the short, 360 px viewport. */
+@media(max-height:740px) and (max-width:700px) and (prefers-reduced-motion:no-preference){
+  :root{--stage:calc(50dvh + min(17vw,10dvh))}
+  #app #plan-days .day-card[aria-expanded=false]{grid-template-rows:23px minmax(78px,auto) 44px;gap:4px 8px;padding:8px 12px;border-radius:17px}
+  #app #plan-days .day-code{font-size:23px;line-height:1}
+  #app #plan-days .day-weekday{font-size:12px}
+  #app #plan-days .day-copy h3{font-size:20px}
+  #app #plan-days .day-copy p{font-size:13px;line-height:1.26;margin-top:4px}
+  #app #plan-days .day-action{font-size:14px;min-height:44px;padding-block:4px;border-radius:12px}
+  #app #core .core-card{padding:10px 12px}
+  #app #core .core-card .core-text{row-gap:4px}
+  #app #core .core-card h2{font-size:20px}
+  #app #core .core-card ul{font-size:14px;padding-top:5px}
+}
+.travelling .core-check{position:relative;z-index:1}

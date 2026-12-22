@@ -1,3 +1,4 @@
+import {grove} from "./grove.js";
 // The same street continues through the shop fronts, elevated line and clock square.
 export function buildCity(scene,env,ctx){
   const {T,offset,angle,gate,stations,length,reflection,mergeGeometries}=ctx;
@@ -109,7 +110,8 @@ export function buildCity(scene,env,ctx){
       float grain=mix(.5,texture2D(roadNoise,p*1.94).r,nearby);
       float ridge=noise2d(p*vec2(3.2,6.1));
       float wet=noise2d(p*vec2(.56,1.13))+.19*ridge+.05*grain;
-      float puddle=smoothstep(.61,.79,wet);
+      float repairs=smoothstep(.57,.74,noise2d(p*vec2(.26,.65)+4.8)+.065*ridge);
+      float puddle=smoothstep(.59,.78,wet)*(1.-repairs);
       float rough=1.-smoothstep(.32,.54,wet);
       float station=-surface.z-21.;
       float shade=(1.-smoothstep(4.6,6.,abs(p.x+20.)))*smoothstep(-2.,0.,station)*(1.-smoothstep(22.,24.,station));
@@ -128,7 +130,7 @@ export function buildCity(scene,env,ctx){
       float haze=smoothstep(14.,40.,depth);
       vec3 color=mix(vec3(.007,.009,.021),vec3(.018,.019,.025),rough)*(.84+.53*(grain-.5)+.22*ridge);
       color*=1.-shade*(.31+.46*stripe);
-      float pools=falloff*(1.-rough)*(.48+.52*ridge);
+      float pools=falloff*(1.-rough)*(.48+.52*ridge)*(1.-.94*repairs);
       float glint=(.12+.78*puddle)*pools*(1.-.8*shade);
       color+=mix(vec3(.031,.042,.101),vec3(.23,.121,.09),panes)*glint;
       color+=haze*vec3(.014,.011,.029);
@@ -146,6 +148,10 @@ export function buildCity(scene,env,ctx){
       float gaps=abs(mod(p.x+.41,.82)-.41);
       float edge=1.-smoothstep(.141,.233,gaps+.097*(grain-.5)+.058*(ridge-.5));
       float paint=max(studio,avenue)*edge*smoothstep(.15,.55,grain*.62+.38*ridge);
+      float lane=abs(abs(p.x+20.)-.815);
+      paint*=1.-.69*(1.-smoothstep(.055,.205,lane))*(1.-.47*ridge);
+      float join=abs(p.x+21.46+.018*sin(p.y*2.8)+.011*grain);
+      color*=1.-.55*(1.-smoothstep(.002,.021,join))*nearby;
       color=mix(color,vec3(.53,.517,.457),paint*(.37+.31*ridge));
       float under=1.-smoothstep(.86,1.21,abs(x));
       float dark=under*(1.-smoothstep(2.12,2.52,abs(z)));
@@ -159,6 +165,9 @@ export function buildCity(scene,env,ctx){
       color=mix(color,mix(vec3(.43,.23,.33),vec3(.014,.019,.027),wheel),body*(.18+.36*puddle)*pools);
       float signLight=smoothstep(.22,.40,shopY)*(1.-smoothstep(3.,4.,shopY))*panes;
       color+=vec3(.86,.114,.36)*puddle*signLight*falloff*light;
+      float signZ=min(abs(shopZ+1.78),abs(shopZ+9.38));
+      float panel=exp(-2.2*signZ)*exp(-1.9*abs(shopY-3.07))*panes;
+      color+=vec3(.94,.18,.34)*panel*glint*2.7;
       diffuseColor.rgb=color;
     `);
   };
@@ -208,7 +217,14 @@ export function buildCity(scene,env,ctx){
     [-35,-84,27,9,10],[-55,-81,12,12,8],[-79,-20,8,23,11],
     [-21,-74,9,10,9],[-42,-15,10,8,4.1]
   ])box(blocks,x,h/2,z,w,h,d);
+  // Step the skyline behind the glass arcade so the next street stays open.
+  for(const [x,z,w,h,d] of [[-5,-60,7,24,8],[6,-69,11,18,8],[20,-60,8,21,10],[-3,-88,7,29,6],[-37,-90,8,22,6]]){
+    box(blocks,x,h*.5,z,w,h,d);box(frame,x,h+.15,z,w+.33,.31,d+.33);
+    box(mullion,x-.51,h+.75,z,w*.55,1.21,d*.57);
+    box(mullion,x-.81,h+2.12,z,.068,2.9,.068);
+  }
   const warmStone=paint(0xbab1a1),coolStone=paint(0x9d9c9b),reveal=paint(0x5c5960);
+  const apricot=basic(0xe4b88e),clove=basic(0x986955);
   const unlit=basic(0x111425),dusk=basic(0x24283e),warm=basic(0xd0a778);
   // Four floors. Structural piers and deep lintels form actual reveals,
   // so window light disappears around the corners at a glancing angle.
@@ -241,7 +257,7 @@ export function buildCity(scene,env,ctx){
         const c=u+bay*.5;
         for(let f=0;f<3;f++){
           const y=5.39+f*2.98;
-          const pane=rand()>.61?warm:(rand()>.46?unlit:dusk);
+          const pane=rand()>.61?([warm,apricot,clove][(i+f)%3]):(rand()>.46?unlit:dusk);
           part(pane,c,y,.028,bay*.68,1.81,.046);
           part(mullion,c,y,.075,.061,1.78,.048);
           part(mullion,c,y+.43,.075,bay*.65,.063,.048);
@@ -251,6 +267,8 @@ export function buildCity(scene,env,ctx){
         part(mullion,c,2.4,.136,bay*.68,.066,.12);
         part(mullion,c,1.27,.152,.058,2.27,.11);
         if(i===1){
+          for(const j of [-1,1])part(reveal,c+j*bay*.305,1.31,.41,.13,2.63,.69);
+          part(mullion,c,.131,.66,bay*.71,.26,1.33);
           part(frame,c,2.68,.78,bay*.98,.129,1.52);
           part(chalk,c,2.61,1.41,bay*.89,.027,.077);
           part(nickel,c+.12,1.14,.24,.046,.53,.12);
@@ -349,10 +367,29 @@ export function buildCity(scene,env,ctx){
       bulbs.push(new T.SphereGeometry(.119,9,6).translate(-13.26,2.39,z-1.9+dx));
     }
   }
+  // Window reveals, merchandise, and the light boxes reflected in the car.
+  for(let i=0;i<7;i++){
+    const z=4.2-3.8*i;
+    if(i===1||i===5)continue;
+    box(oak,-11.64,.72,z,.78,1.04,2.48);
+    box(birch,-11.64,1.28,z,.92,.095,2.57);
+    for(let k=0;k<8;k++){
+      const h=.16+.18*((k*13)%7)/7;
+      box([chalk,oak,iron,clove][k%4],-11.79,1.33+h/2,z-.99+.27*k,.29,h,.16);
+    }
+    for(const y of [1.73,2.16])box(warm,-9.93,y,z,.06,.044,2.69);
+  }
   add(mergeGeometries(bulbs),chalk);
 
-  // The viaduct is open at the camera side. The closer transition column
-  // belongs to the camera system so it can also mask the DOM panels.
+  // The camera side of the viaduct is open to keep the sill in view.
+  // Physical warm boxes on the shop face. The two nearest to the
+  // road line up with the scroll positions of the day changes.
+  const neon=basic(0xff99b2);
+  for(const z of [-1.78,-9.38]){
+    box(iron,-15.99,3.07,z,.125,.51,2.34);
+    for(const d of [-1,1])box(neon,-16.064,3.07+.193*d,z,.018,.02,2.05);
+    for(let k=-6;k<=6;k++)box(neon,-16.067,3.07,z+k*.135,.024,k%3?.106:.195,.047);
+  }
   const deck=paint(0x697280),web=paint(0x484f5e),soffit=basic(0x191b2a);
   for(let k=0;k<7;k++){
     const z=-21-k*4;
@@ -366,6 +403,10 @@ export function buildCity(scene,env,ctx){
     box(chalk,-18.48,2.694,z,2.46,.04,.078);
     if(k<6)box(soffit,-20.1,3.18,z-2,9.2,.12,3.47);
   }
+  for(const z of [-26.98,-33.38]){
+    box(mullion,-15.98,1.84,z,.178,1.37,.69);
+    box(neon,-16.08,1.84,z,.03,1.22,.51);
+  }
   box(web,-15.85,2.97,-33,.42,.49,25);
   box(deck,-24.4,3.04,-33,.42,.39,25);
   box(frame,-15.85,3.4,-33,.51,.36,25);
@@ -375,6 +416,20 @@ export function buildCity(scene,env,ctx){
   // Four physical clock faces share one generated dial. The tower is a
   // fixed landmark in the same block from the entrance through the square.
   const tx=-8,tz=-36;
+  // Station concourse behind the hoist. Bay spacing is three metres.
+  for(let i=0;i<6;i++){
+    const x=-18.7+3*i;
+    box(mullion,x,3.32,-38.5,3.01,6.64,4.4);
+    box(shell,x,6.66,-38.5,3.02,.16,4.8);
+    box(iron,x,6.98,-38.5,3.06,.48,4.6);
+    box(frame,x-1.42,3.15,-35.92,.36,6.3,.76);
+    box(apricot,x,4.62,-36.22,2.6,2.75,.22);
+    box(clove,x,1.43,-36.22,2.56,2.72,.24);
+    for(const a of [-1,0,1])box(mullion,x+.66*a,3.16,-36.08,.089,6.05,.08);
+    box(mullion,x,3,-35.09,3,.19,2.86);
+    box(chalk,x,2.87,-33.71,2.96,.044,.08);
+    box(nickel,x,.093,-35.24,3,.18,2.4);
+  }
   const limestone=paint(0xdac6a8),copper=paint(0x435558);
   box(limestone,tx,6.405,tz,3.7,12.81,3.7);
   for(const a of [-1,1])for(const b of [-1,1]){
@@ -447,7 +502,7 @@ export function buildCity(scene,env,ctx){
   // Finely divided panes for the station arcade and the little pavilion
   // on the square. All shared materials are batched below.
   const blue=basic(0x506075), blueLit=basic(0x66728b);
-  const wood=paint(0x8e6650),leaf=paint(0x567169),sprout=paint(0x789183);
+  const wood=paint(0x8e6650);
   function arcade(x,z,n,span,h){
     const l=span*n,mid=z+l*.5;
     box(frame,x,h+.19,mid,.71,.37,l+.18);
@@ -456,7 +511,12 @@ export function buildCity(scene,env,ctx){
     box(mullion,x-.283,h*.79,mid,.059,.046,l);
     for(let i=0;i<n;i++){
       const c=z+(i+.5)*span;
-      box(i%4===0?blueLit:blue,x,h*.5,c,.13,h,span);
+      if(n<10||i%5===1)box(i%4===0?blueLit:blue,x,h*.5,c,.13,h,span);
+      else{
+        box(frame,x,.245,c,.13,.49,span);
+        box(nickel,x,1.05,c,.07,.07,span);
+        box(iron,x,3.54,c,.12,.17,span);
+      }
       box(mullion,x-.17,h*.5,c-span*.5,.34,h,.085);
       box(i%3?gold:blueLit,x-.104,h*.48,c-.04,.061,h*.88,.06);
       box(mullion,x-.19,h*.5,c+.11,.19,h,.04);
@@ -465,6 +525,14 @@ export function buildCity(scene,env,ctx){
         box(gold,x-.14,h*.716,c,.04,.031,span*.78);
         box(wood,x-.15,.6,c,.11,.08,span*.81);
       }
+    }
+  }
+  for(const [x,z,height] of [[-5,-30,8],[-4,-48,13],[5,-42,7],[9,-52,18]]){
+    box(blocks,x,height*.5,z,4.2,height,7);
+    box(frame,x,height+.1,z,4.7,.2,7.37);
+    for(let i=0;i<5;i++){
+      box(mullion,x-2.17,1.53,z-3+i*1.5,.18,2.88,.15);
+      box(i%3?warm:dusk,x-2.11,1.53,z-2.3+i*1.5,.033,2.46,1.31);
     }
   }
   arcade(-14.21,-55,16,2.1,3.8);
@@ -477,33 +545,21 @@ export function buildCity(scene,env,ctx){
     box(blueLit,-46.4+i*1.28,1.67,-19.16,.03,3.24,.1);
     box(gold,-46.15+i*1.28,2.45,-19.15,.42,.045,.02);
   }
-  function foliage(mat,x,y,z,w,h,d){
-    if(!boxes.has(mat))boxes.set(mat,[]);
-    const g=new T.SphereGeometry(1,7,5), p=g.attributes.position;
-    for(let j=0;j<p.count;j++){
-      const a=p.getX(j),b=p.getY(j),c=p.getZ(j);
-      const n=1+.1*sin(17*a+5*b)*cos(14*b+c);
-      p.setXYZ(j,x+w*a*n,y+h*b*n,z+d*c*n);
-    }
-    g.computeVertexNormals();
-    boxes.get(mat).push(g);
-  }
   const patches=[];
   function patch(x,z,w,d){
     const g=new T.PlaneGeometry(w,d).rotateX(-PI/2).translate(x,.006,z);
     patches.push(g);
   }
-  function tree(x,z,size){
-    patch(x+.25,z,4.6*size,4*size);
-    box(shell,x,.21,z,1.37,.42,1.37);
-    box(mullion,x,.434,z,1.22,.04,1.22);
-    box(wood,x,1.28*size,z,.133,2.55*size,.133);
-    for(let i=0;i<10;i++){
-      const a=i*2.39,y=2.31+i*.155,r=(1-i*.083)*.83;
-      const k=(.62+.26*rand())*size;
-      foliage(i>=6?sprout:leaf,x+cos(a)*r*size,y*size,z+sin(a)*r*size,k,k*.93,k);
-    }
+  const {tree,flush}=grove(T,scene,box,patch,iron,joint);
+  for(const [z,r] of [[2.1,1.31],[-5.65,1.48],[-12.6,1.28],[-18.83,1.39]]){
+    tree(-16.18,z,r,true);
+    const x=-16.33,l=z+1.6;
+    box(iron,x,2.01,l,.079,4,.079);
+    box(mullion,x,.32,l,.156,.66,.156);
+    box(nickel,x,3.98,l,.42,.1,.42);
+    box(chalk,x,3.86,l,.28,.18,.28);
   }
+  flush();
   for(const [x,z,r] of [[-14.99,-30,.62],[-14.97,-35.24,.61],[-14.98,-41.8,.58],
         [-42,-44,1.17],[-42,-31,.87],[-41.5,-26,1.07],[-47.7,-18,.94],
         [-38,-20.3,1.06],[-31,14,1.16],[-26,19,1.34],
@@ -511,6 +567,7 @@ export function buildCity(scene,env,ctx){
         [-7.8,-8.4,1.77],[-7.77,-13.7,1.38],[-7.51,-18.7,1.67]]){
     tree(x,z,r);
   }
+  flush();
   for(const z of [-40,-33,-29,-24]){
     patch(-43,z,2.45,4.1);
     box(wood,-43,.53,z,.68,.095,2.36);
@@ -541,6 +598,7 @@ export function buildCity(scene,env,ctx){
     halo(-15.93,3.39,6.1-i*3.8,2.4,.74,.07,.29);
     halo(-14.65,2.4,4.2-i*3.8,1.88);
   }
+  for(const z of [2.1,-5.65,-12.6,-18.83])halo(-16.33,3.86,z+1.6,1.43,.96,.78,.56);
   halo(-8,11.6,-34,3.8);
   const bulbsGeo=new T.BufferGeometry();
   for(const [name,arr] of [['position',lights],['radius',uvs],['tint',colors]])

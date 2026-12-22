@@ -239,11 +239,16 @@
   #app .exercise-panel .section-head h2{font-size:19px}
 }
 
-/* The two opaque faces stay in their own layers while the diagonal
-   shutter passes. A moving parent and counter-moving child share pixels. */
-.coast[data-zone="1"] ~ .layout .travelling .day-sheet.in-frame,
-.coast[data-zone="1"] ~ .layout .travelling .day-sheet.in-frame > .day-face,
-.coast[data-zone="2"] ~ .layout .travelling .core-shutter.in-frame,
-.coast[data-zone="2"] ~ .layout .travelling .core-shutter.in-frame > .core-card {
-  will-change:transform;
+
+.lit-word{white-space:nowrap}
+.lit-word > span{display:inline-block}
+.travelling .day-card,.travelling .core-card{position:relative;isolation:isolate;overflow:clip}
+#app .travelling :is(.day-card,.core-card)::before{
+  content:"";position:absolute;inset:auto -12% -58% auto;width:85%;height:145%;
+  z-index:-1;pointer-events:none;opacity:var(--wash,0);
+  background:radial-gradient(ellipse closest-side,#fa648438,#fa64841b 44%,transparent 100%);
+  transform:translate3d(var(--drift,0%),0,0);
+  border:0;border-radius:0;box-shadow:none;
 }
+.travelling [inert]{pointer-events:none!important;visibility:hidden}
+.travelling .in-frame{will-change:transform}

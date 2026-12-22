@@ -58,46 +58,6 @@ function batchParts(parent,skip=[]){
     for(const g of parts)g.dispose();
   }
 }
-// The canopy ends directly above the reading panels. Project the two
-// long edges of its actual illuminated face into CSS screen coordinates.
-function makePier(scene){
-  const node=new T.Group();scene.add(node);
-  const W=.045, L=3.4, height=.017;
-  const metal=new T.MeshStandardMaterial({color:0x343243,metalness:.8,roughness:.36});
-  const light=new T.MeshBasicMaterial({color:0xff9dbe});
-  const cap=new T.MeshBasicMaterial({color:0x70647d});
-  for(const [x,z,width,depth,mat] of [[0,0,W,height,metal],[-.018,.009,.003,.001,cap],[.016,.009,.002,.001,light],[-.004,.009,.012,.001,new T.MeshBasicMaterial({color:0x15131c})]]){
-    const part=new T.Mesh(new T.BoxGeometry(width,L,depth),mat);
-    part.position.set(x,-L/2,z);node.add(part);
-  }
-  const v=new V();
-  return function project(post,m,camera,w,h,y){
-    node.visible=!!post&&Math.abs(m-post)<=.391;
-    if(!node.visible)return null;
-    const shop=post<65;
-    light.color.setHex(shop?0xffd0a6:0xff83ac);
-    const fraction=(m-post)/.78+.5;
-    const slope=shop?.52:.74;
-    const guard=65+slope*(h-y);
-    const px=w+guard-(w+guard+70)*fraction;
-    const front=.78,scale=2*front*Math.tan(camera.fov*PI/360)/h;
-    const d=camera.projectionMatrix.elements;
-    node.quaternion.copy(camera.quaternion);
-    node.rotateZ(-Math.atan(slope));
-    node.position.set((px-w/2+d[8]*w/2)*scale,(h/2-y+17+d[9]*h/2)*scale,-front);
-    node.position.applyMatrix4(camera.matrixWorld);
-    node.updateMatrixWorld(true);
-    function edge(x){
-      const a=v.set(x,0,height*.5).applyMatrix4(node.matrixWorld).project(camera);
-      const x0=(a.x+1)*w/2,y0=(1-a.y)*h/2;
-      const b=v.set(x,-L,height*.5).applyMatrix4(node.matrixWorld).project(camera);
-      const dx=((b.x+1)*w/2-x0)/((1-b.y)*h/2-y0);
-      return [x0+(y-y0)*dx,dx];
-    }
-    const [left,dx]=edge(-W/2),[right]=edge(W/2);
-    return {left,right,dx};
-  };
-}
 function freight(scene){
   const box=new T.Group(),ramp=new T.Group();
   scene.add(box);
@@ -235,6 +195,22 @@ function freight(scene){
     part(box,glow,.018,.02,5.83,sign*1.29,.061,0);
   }
   box.add(beams);
+  // Broad headlamp spill follows the hinged steel tread; it never
+  // projects into the interface or beyond the actual ramp.
+  const pools=[];
+  for(const side of [-1,1]){
+    const pool=new T.Mesh(new T.PlaneGeometry(1.25,2.24),new T.ShaderMaterial({
+      transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,
+      uniforms:{power:{value:0}},
+      vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 p;uniform float power;void main(){
+        float a=(p.x-.5)*2.;
+        float beam=(1.-smoothstep(.0,.44+.5*p.y,abs(a)))*sin(p.y*3.14159);
+        gl_FragColor=vec4(.64,.79,1.,power*beam*(.71+.28*cos(199.*p.y)));}`
+    }));
+    pool.position.set(.66*side,1.15,-.052);
+    ramp.add(pool);pools.push(pool);
+  }
   const streak=part(ramp,new T.MeshBasicMaterial({color:0xff97bc,transparent:true,opacity:.83}),.038,2.04,.003,-1.34,1.15,.149);
   const seam=part(box,glow,2.76,.026,.056,0,.002,3.129);
   batchParts(box,[seam]);batchParts(ramp,[streak]);
@@ -242,18 +218,23 @@ function freight(scene){
   return (v,active,exit)=>{
     if(!active&&!shown)return;
     shown=active;
-    box.visible=yard.visible=baseShadow.visible=puddle.visible=active;
-    if(!active)return;
+    box.visible=baseShadow.visible=puddle.visible=active;
+    if(!active){hoist(1);return}
     beams.position.z=.22+exit;
     beams.visible=exit<1.6;
     if(beams.visible)for(const bulb of beams.children)bulb.scale.setScalar(1-smooth(.11,1.6,exit));
 
+    for(const p of pools){
+      p.material.uniforms.power.value=.49*smooth(.609,.70,v)*(1-smooth(.4,2.91,exit));
+      p.visible=p.material.uniforms.power.value>.001;
+    }
     if(previous===v)return;
     previous=v;
     const {lift,swing,lock,hook}=deliveryPose(v);
     box.position.y=lift;
 
-    baseShadow.material.uniforms.alpha.value=.95-.22*lift;
+    baseShadow.material.uniforms.alpha.value=.97-.22*lift;
+    baseShadow.scale.set(.78+.076*lift,.84+.06*lift,1);
     puddle.material.uniforms.lift.value=lift;
     puddle.material.uniforms.door.value=swing;
     seam.visible=v<.45;
@@ -280,7 +261,6 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
   const [model,env]=await resources;
   scene.add(model.car);
   const updateCity=buildCity(scene,env,{T,point,offset,angle,gate,stations,length,reflection,mergeGeometries});
-  const pier=makePier(scene);
   const container=freight(scene);
   let oldW,oldH,tracking,rig;
   const lookTarget=new V();
@@ -327,9 +307,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
     camera.setViewOffset(w,h,-w*shift-offsetX,h*.5-center+(aim.y-focus)*w/viewWidth,w,h);
     camera.updateMatrixWorld(true);
     updateCity(s,pos,bearing,detail,camera);
-    const edge=pier(post,m,camera,w,h,stage);
     renderer.render(scene,camera);
-    return edge;
   }
   // A shader compile alone leaves the driver to upload index buffers and
   // create VAOs on the first swipe. Prime each camera batch in one pixel,
@@ -351,7 +329,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
 }
 
 
-// The worker owns the canvas for its lifetime. Each reply includes the projected edges for that exact pose.
+// Pair each submitted pose with its native scroll coordinate.
 if(typeof document==="undefined"){
   const transfers=incoming();
   let paint,surface,device,cold=true;
@@ -387,7 +365,7 @@ if(typeof document==="undefined"){
         device=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):"WebGL 2";
         self.postMessage({loaded:true,device});
       }else{
-        const edge=paint(...data.args);
+        paint(...data.args);
         // Keep the small renderer visible until the GPU has actually finished
         // the first frame, even when shader linking and upload are deferred.
         if(cold){
@@ -401,7 +379,7 @@ if(typeof document==="undefined"){
             gl.deleteSync(fence);
           }
         }
-        self.postMessage({edge,id:data.id,top:data.top,post:data.post,open:data.args[4]===1,size:surface.width+"x"+surface.height});
+        self.postMessage({id:data.id,top:data.top,post:data.post,open:data.args[4]===1,size:surface.width+"x"+surface.height});
       }
     }catch(error){self.postMessage({error:String(error)})}
   };
