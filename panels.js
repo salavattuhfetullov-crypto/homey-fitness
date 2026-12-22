@@ -5,6 +5,7 @@ const still=matchMedia("(prefers-reduced-motion: reduce)");
 const idle={transitions:[],planTransitions:[],update(){}};
 let focusCard;
 const ease=(a,b,x)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u)};
+const compact=matchMedia("(max-width:700px)");
 const faces=new WeakMap();
 // The same pre-rasterised wash is shared by every card. No synchronous
 // 2D context creation or canvas readback on the first layout.
@@ -58,12 +59,15 @@ function reveal(frame,show,t,y){
   const f=face(frame);
   const drawer=frame.querySelector("#day-drawer");
   frame.style.transform=y?"translate3d(0,"+y+"px,0)":"none";
-  if(f.key===t&&drawer===f.drawer)return;
+  if(f.key===t&&drawer===f.drawer&&f.small===compact.matches)return;
+  f.small=compact.matches;
   f.key=t;f.drawer=drawer;
   const enter=t>=.405;
   const level=enter?ease(.405,.532,t):1-ease(.25,.405,t);
   f.lamp.style.opacity=String(Math.sin(t*Math.PI)**2);
-  f.lamp.style.transform="translateX("+(t*30-15)+"%)";
+  if(!compact.matches){
+    f.lamp.style.transform="translateX("+(t*30-15)+"%)";
+  }else f.lamp.style.removeProperty("transform");
   for(const el of f.copy){
     el.style.opacity=level;
     el.style.transform=level===1?"none":"translateY("+((enter?8:-8)*(1-level))+"px)";
@@ -173,7 +177,7 @@ function measurePlan(y,w,room,crossing,active){
     const offset=target.closest(".day-card")?0:target.getBoundingClientRect().top-sheet.getBoundingClientRect().top-room*.4;
     window.scrollTo({top:view.read+Math.max(0,offset),behavior:"instant"});
   }
-  return {transitions,update,focus};
+  return {transitions,update,focus,pinned: !drawer&&heights.every(h=>h<=room)};
 }
 export function measurePanels(y,w,h){
   const rail=document.querySelector("#core .core-rail");
@@ -255,7 +259,7 @@ export function measurePanels(y,w,h){
       }
     });
   }
-  return {transitions,planTransitions:plan.transitions,update(top){
+  return {transitions,planTransitions:plan.transitions,pinned:plan.pinned,update(top){
     plan.update(top);
     update(top);
   }};

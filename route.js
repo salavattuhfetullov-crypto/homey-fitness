@@ -262,7 +262,15 @@ function paint(now){
   // The crop changes for the current stop only. Keep the rest of the
   // document out of the paint invalidation path during a swipe.
   for(let i=1;i<5;i++){
-    const clip=top<=stops[i]?0:i<4&&top>stops[i+1]?-1:top-stops[i];
+    let clip=top<=stops[i]?0:i<4&&top>stops[i+1]?-1:top-stops[i];
+    // While the day rail is pinned, the header has already left the
+    // opening. Keep the crop stationary in section space instead of
+    // invalidating a full-height compositor mask on every scroll tick.
+    if(i===1&&clip>0&&layout.panels.pinned){
+      const windows=layout.panels.planTransitions;
+      const from=windows[0].from;
+      if(top>=from&&top<=windows.at(-1).to)clip=from-stops[i];
+    }
     if(layout.crops[i]===clip)continue;
     layout.crops[i]=clip;
     const section=layout.sections[i];

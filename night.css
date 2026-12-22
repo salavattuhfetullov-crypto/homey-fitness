@@ -184,3 +184,14 @@ body :is(.dialog-panel,.guide-dialog,.modal-panel,.guide-content,.guide-body,dia
   #app #core .core-card ul{font-size:14px;padding-top:5px}
 }
 .travelling .core-check{position:relative;z-index:1}
+
+/* Keep frosted text and rounded clip masks out of the moving layers.
+   The fixed night gradient already supplies contrast behind chapter names. */
+@media(max-width:700px) and (prefers-reduced-motion:no-preference){
+  .chapters{text-shadow:none}
+  #app .journey-stop:not(#overview){--city-shadow:none}
+  #app :is(.guide-grid,.exercise-panel) .section-head{box-shadow:none}
+  .travelling .day-card,.travelling .core-card{contain:none;overflow:visible}
+  /* Draw the same light inside the card, without a rounded overflow mask. */
+  .travelling .window-wash{inset:6px;width:auto;height:auto;background-position:180% -128%;background-size:85% 145%}
+}

@@ -29,6 +29,9 @@ if lazy_import not in app or '</script' in app.lower():
 app = app.replace('./coast.js', f'./drive-runtime.js?v={version}')
 styles = '\n'.join((root / (name + '.css')).read_text(encoding='utf8')
                    for name in ['training', 'achievements', 'cinema', 'route', 'panels', 'city', 'night'])
+styles = subprocess.check_output([
+    esbuild, '--loader=css', '--minify-whitespace', '--charset=utf8', '--legal-comments=none'
+], cwd=root, input=styles.encode('utf-8')).decode('utf-8')
 template = (root / 'index.template.html').read_text(encoding='utf8')
 html = template.replace('/* INLINE_CSS */', styles).replace('/* INLINE_APP */', app)
 (root / 'drive-runtime.js').write_bytes(drive.encode())
