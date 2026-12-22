@@ -181,14 +181,14 @@ function renderPlan() {
         const progress = counts(day);
         const status = `${exerciseCount(day)} · ${progress.total} подходов`;
         const progressRing = progress.done ? ` data-progress style="--day-progress:${100 * progress.done / progress.total}%"` : "";
-        return `<div class="day-window"><div class="day-sheet">
+        return `<div class="day-window"><div class="day-sheet"><div class="day-face">
           <a href="${urlFor(day)}" class="day-card day-${day.code}" aria-expanded="false" data-reveal style="--reveal-order:${index}">
             <span class="day-code" aria-label="День ${day.code}">${day.code}</span>
             <span class="day-weekday">${day.weekday} · ${status}</span>
             <div class="day-copy"><h3>${day.title}</h3><p>${day.description}</p>${progress.done ? `<p class="day-state">${progress.complete ? "Тренировка выполнена" : `Отмечено ${progress.done} из ${progress.total}`}</p>` : ""}</div>
             <span class="day-action"><span>Открыть тренировку</span><span class="day-open" aria-hidden="true"${progressRing}>${icon(progress.complete ? "check" : "play")}</span></span>
           </a>
-        </div></div>`;
+        </div></div></div>`;
       }).join("")}
     </div>
   </section>
@@ -343,13 +343,13 @@ function renderCore() {
   </section>
   <div class="core-rail"><div class="core-grid">${coreExercises.map((exercise, i) => {
     const marked = Boolean(entryFor().core[exercise.key]);
-    return `<article class="core-card" data-reveal style="--reveal-order:${i}">
+    return `<div class="core-shutter"><article class="core-card" data-reveal style="--reveal-order:${i}">
       <div class="core-text"><span class="core-number">0${i + 1}</span>
       <span class="core-dose">${exercise.dose}</span>
       <h2>${exercise.name}</h2>
       <ul>${exercise.cues.map((cue) => `<li>${cue}</li>`).join("")}</ul>
       <button class="button ghost core-check" type="button" data-core="${exercise.key}" aria-pressed="${marked}" aria-label="Отметить упражнение: ${exercise.name}">${icon("check")} <span>${marked ? "Выполнено" : "Отметить"}</span></button></div>
-    </article>`;
+    </article></div>`;
   }).join("")}</div></div>
   <aside class="progress-card core-note" data-reveal>
     <p>Начни с одного круга 1–2 раза в неделю. Если техника остаётся уверенной, можно добавить второй. Спокойно дыши и отдыхай между упражнениями столько, сколько нужно.</p>

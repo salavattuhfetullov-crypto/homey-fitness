@@ -22,7 +22,7 @@
 .drawer-body{display:flow-root}
 #app .workout-aside .step-link{margin-left:0}
 .travelling .day-window:last-child{min-height:var(--room)}
-.day-sheet{display:grid;gap:12px;grid-template-columns:100%;align-items:start}
+.day-face{display:grid;gap:12px;grid-template-columns:100%;align-items:start}
 #app #plan-days.travelling{display:flex;flex-direction:column;gap:0;overflow:clip;overflow-clip-margin:6px}
 .travelling .day-window::after{content:"";display:block;height:var(--after,0)}
 .travelling .day-window:not(:last-child) .day-sheet{position:sticky}
@@ -153,9 +153,13 @@
   position:sticky;
   top:calc(var(--stage) + 8px);
 }
-.core-rail.travelling .core-card{
+.core-shutter{display:contents}
+.core-rail.travelling .core-shutter{
+  display:block;
   position:absolute;
   inset:0 0 auto;
+}
+.core-rail.travelling .core-card{
   margin:0;
   animation:none;
   transition:none;
@@ -235,8 +239,11 @@
   #app .exercise-panel .section-head h2{font-size:19px}
 }
 
-/* Keep the visible moving sheets in independent compositor layers. */
+/* The two opaque faces stay in their own layers while the diagonal
+   shutter passes. A moving parent and counter-moving child share pixels. */
 .coast[data-zone="1"] ~ .layout .travelling .day-sheet.in-frame,
-.coast[data-zone="2"] ~ .layout .travelling .core-card.in-frame {
-  will-change: transform,clip-path;
+.coast[data-zone="1"] ~ .layout .travelling .day-sheet.in-frame > .day-face,
+.coast[data-zone="2"] ~ .layout .travelling .core-shutter.in-frame,
+.coast[data-zone="2"] ~ .layout .travelling .core-shutter.in-frame > .core-card {
+  will-change:transform;
 }

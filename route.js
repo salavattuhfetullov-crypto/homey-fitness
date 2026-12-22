@@ -90,6 +90,7 @@ function measure(){
     const r=el.getBoundingClientRect();
     return {el,end:top+r.bottom-y-(el.matches('.exercise')?58:0)};
   });
+  layoutID++;
   layout={w,h,y,lineWidth:rail.getBoundingClientRect().width,crops:[],panels,sections,stops,items,arrow:app.querySelector(".go-down")};
   dirty=false;
 }
@@ -124,10 +125,8 @@ export function pinRoute(){
       anchor={phase,zone,top:scrollY,m};
   };
 }
-// Stream a second pose while the previous frame is being presented.
-// Never replay a backlog after a fast fling.
-const frames=[];
-let worker,pending,started=false,draws=0;
+// Tag poses so late worker replies cannot affect a newly measured layout.
+let worker,started=false,draws=0,layoutID=0,edgeReply=null;
 let quality=1,delivered=0,pressure=0;
 function pace(){
   const time=performance.now(),dt=time-delivered;
@@ -171,10 +170,8 @@ function captions(phase){
 }
 
 function sendPose(args,top){
-  pending={args,top,layout};
-  if(frames.length>=(draws?2:1)||!started||document.hidden)return;
-  frames.push(pending);pending=null;
-  worker.postMessage({args});
+  if(!started||document.hidden)return;
+  worker.postMessage({args,top,id:layoutID,post:args[0].post});
 }
 function finish(){
   arrival?.remove();arrival=null;
@@ -190,7 +187,7 @@ async function load(main=false){
   loading=true;
   if(!main&&canvas.transferControlToOffscreen&&typeof Worker!=="undefined"){
     function retry(e){
-      worker?.terminate();worker=null;drive=null;started=loading=false;frames.length=0;pending=null;last="";
+      worker?.terminate();worker=null;drive=null;started=loading=false;edgeReply=null;last="";
       console.warn("Local WebGL renderer",String(e));
       const replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;
       invalidate();load(true);
@@ -204,17 +201,16 @@ async function load(main=false){
           stage.dataset.gpu=data.device;
           started=true;drive=sendPose;last="";requestFrame();return;
         }
-        const rendering=frames.shift();pace();
-        if(stage.dataset.resolution!==data.size)stage.dataset.resolution=data.size;stage.dataset.draws=++draws;
-        if(!media.matches&&!document.hidden&&rendering.layout===layout){
-          if(!stage.classList.contains("ready")&&(!pending||Math.abs(rendering.top-pending.top)<8||rendering.args[4]===1))finish();
-          if(stage.classList.contains("ready")){
-            edge=data.edge;
-            if(edge&&layout.crossingPost===rendering.args[0].post)
-              layout.panels.update(rendering.top,edge);
+        pace();
+        if(stage.dataset.resolution!==data.size)stage.dataset.resolution=data.size;
+        stage.dataset.draws=++draws;
+        if(!media.matches&&!document.hidden&&data.id===layoutID){
+          if(!stage.classList.contains("ready")&&(Math.abs(data.top-scrollY)<8||data.open))finish();
+          if(stage.classList.contains("ready")&&data.edge&&layout.crossingPost===data.post){
+            edgeReply=data;
+            requestFrame();
           }
         }
-        if(pending&&!media.matches&&!document.hidden)sendPose(pending.args,pending.top);
       };
       const target=canvas.transferControlToOffscreen();
       worker.postMessage({canvas:target,dpr:devicePixelRatio},[target]);
@@ -233,7 +229,7 @@ function fallback(e){
 }
 function paint(now){
   raf=0;
-  if(document.hidden||!app.querySelector("#plan"))return;
+  if(document.hidden||(!layout&&!app.querySelector("#plan")))return;
   const top=Math.max(0,scrollY),phase=position(top);
   const {w,h,y,stops,arrow,items}=layout;
   const reading=top>=stops[1];
@@ -319,7 +315,12 @@ function paint(now){
     if(signature!==last){
       sendPose([journey,center,w,h,entry],top);
       last=signature;
-    }else if(!frames.length)layout.panels.update(top,edge);
+    }
+    if(edgeReply){
+      if(edgeReply.id===layoutID&&layout.crossingPost===edgeReply.post)
+        layout.panels.update(edgeReply.top,edgeReply.edge);
+      edgeReply=null;
+    }
     return;
   }
   if(signature!==last||!stage.classList.contains("ready")){

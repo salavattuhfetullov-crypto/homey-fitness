@@ -291,7 +291,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
   // Compile off the UI thread, including the door and close-up materials.
   camera.position.set(1,1,13);camera.lookAt(0,1,-9);
   await renderer.compileAsync(scene,camera);
-  return function drive({m,post,stage,offsetX=0,detail=1},center,w,h,opening=1){
+  function drive({m,post,stage,offsetX=0,detail=1},center,w,h,opening=1){
     if(w!==oldW||h!==oldH){
       const ratio=Math.min(2,Math.max(1.25,dpr),Math.sqrt((w>700?1300000:510000)/(w*h)));
       renderer.setDrawingBufferSize(w,h,ratio);
@@ -330,6 +330,23 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
     const edge=pier(post,m,camera,w,h,stage);
     renderer.render(scene,camera);
     return edge;
+  }
+  // A shader compile alone leaves the driver to upload index buffers and
+  // create VAOs on the first swipe. Prime each camera batch in one pixel,
+  // synchronously before the first real frame in this worker task.
+  let prime=true;
+  return (...args)=>{
+    if(prime){
+      prime=false;
+      const [,center,w,h]=args;
+      renderer.setScissorTest(true);
+      renderer.setScissor(0,0,1,1);
+      try{
+        for(const m of [0,44.8,69.98])
+          drive({m,post:m||null,stage:args[0].stage},center,w,h,1);
+      }finally{renderer.setScissorTest(false)}
+    }
+    return drive(...args);
   };
 }
 
@@ -338,7 +355,28 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
 if(typeof document==="undefined"){
   const transfers=incoming();
   let paint,surface,device,cold=true;
-  self.onmessage=async({data})=>{
+  // The screen clock is the only pacer. A fling replaces a pending pose
+  // instead of queuing stale GPU work. Don't schedule frames while idle.
+  let latest=null,busy=false;
+  function schedule(){
+    busy=true;
+    if(self.requestAnimationFrame){
+      try{self.requestAnimationFrame(drawNext);return}catch{}
+    }
+    setTimeout(drawNext,0);
+  }
+  async function drawNext(){
+    const next=latest;latest=null;
+    await render(next);
+    busy=false;
+    if(latest)schedule();
+  }
+  self.onmessage=({data})=>{
+    if(!data.args)return render(data);
+    latest=data;
+    if(!busy)schedule();
+  };
+  async function render(data){
     try{
       if(data.key){transfers.accept(data);return}
       if(data.canvas){
@@ -363,7 +401,7 @@ if(typeof document==="undefined"){
             gl.deleteSync(fence);
           }
         }
-        self.postMessage({edge,size:surface.width+"x"+surface.height});
+        self.postMessage({edge,id:data.id,top:data.top,post:data.post,open:data.args[4]===1,size:surface.width+"x"+surface.height});
       }
     }catch(error){self.postMessage({error:String(error)})}
   };
