@@ -1,5 +1,16 @@
 const stage=document.querySelector(".coast");
 let canvas=stage.querySelector("canvas");
+// Full-detail stationary views rendered from this camera rig. Only a
+// direct chapter entry requests a still, never a pass through the city.
+const firstZone=/^#workout-|^#plan$/.test(location.hash)?1:["","#plan","#core","#progress","#achievements"].indexOf(location.hash);
+const firstMetre=[0,40,68,142.9,166][firstZone];
+let arrival;
+if(firstZone>0&&innerWidth<=690){
+  arrival=new Image();
+  arrival.className="arrival";arrival.alt="";arrival.hidden=true;
+  arrival.src="./assets/night-"+firstZone+".webp";
+  stage.append(arrival);
+}
 const app=document.querySelector("#app"), gauge=stage.querySelector(".frame-height");
 const media=matchMedia("(prefers-reduced-motion: reduce)");
 const clamp=t=>Math.max(0,Math.min(1,t));
@@ -165,6 +176,7 @@ function sendPose(args,top){
   worker.postMessage({args});
 }
 function finish(){
+  arrival?.remove();arrival=null;
   disposePreview();stage.classList.add("ready");stage.classList.remove("quick");
   document.documentElement.dataset.webgl="ready";
 }
@@ -281,7 +293,12 @@ function paint(now){
     if(media.matches)document.documentElement.dataset.webgl="static";
     const quick=!media.matches&&document.documentElement.dataset.webgl!=="fallback";
     stage.classList.toggle("quick",quick);
-    if(quick)preview(w,h,center,entry,m);
+    if(arrival){
+      const onMark=w<=690&&Math.abs(m-firstMetre)<1.32&&!media.matches;
+      arrival.hidden=!onMark;
+      if(onMark)arrival.style.top=center+"px";
+    }
+    if(quick&&(!arrival||arrival.hidden||!arrival.naturalWidth))preview(w,h,center,entry,m);
     layout.panels.update(top,null);
     if(!drive||media.matches)return;
   }

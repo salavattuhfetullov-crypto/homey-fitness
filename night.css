@@ -155,3 +155,6 @@ body :is(.dialog-panel,.guide-dialog,.modal-panel,.guide-content,.guide-body,dia
  .coast .still{top:16dvh!important;width:min(64%,310px);opacity:.48}
  .coast[data-zone="0"] .still{top:35dvh!important}
 }
+
+.coast .arrival{position:absolute;left:0;transform:translateY(-50%);width:100%;height:auto;max-height:none;pointer-events:none}
+.coast .arrival[hidden]{display:none}

@@ -275,16 +275,6 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
   scene.add(model.car);
   const updateCity=buildCity(scene,env,{T,point,offset,angle,gate,stations,length,reflection,mergeGeometries});
   const pier=makePier(scene);
-  // The leading upright is already in the right foreground at the core link.
-  const approach=new T.Group();
-  const origin=point(stations[2]),az0=yaw(stations[2])+129*PI/180;
-  approach.position.copy(origin).add(new V(sin(az0)*5.5+cos(az0)*.965,0,cos(az0)*5.5-sin(az0)*.965));
-  approach.rotation.y=az0;
-  for(const [x,z,width,color] of [[0,0,.228,0x354153],[-.089,.052,.044,0x788494],[.006,.052,.117,0x252932]]){
-    const panel=new T.Mesh(new T.BoxGeometry(width,3.12,z?.014:.1),new T.MeshStandardMaterial({color,roughness:.36,metalness:.6}));
-    panel.position.set(x,1.56,z);approach.add(panel);
-  }
-  scene.add(approach);
   const container=freight(scene);
   let oldW,oldH;
   // Static geometry is already in local space. Only parent transforms change.
@@ -301,7 +291,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
       oldW=w;oldH=h;
     }
     const s0=stations[0],s=s0+m;
-    approach.visible=m>61&&m<69.8;
+
     const bearing=yaw(s),curve=(yaw(s+.8)-yaw(s-.8))/1.6;
     const pos=point(s),under=smooth(gate-3,gate,s)*(1-smooth(gate+22,gate+25,s));
     const shade=under*(.39+.22*cos((s-gate)*PI/2));
