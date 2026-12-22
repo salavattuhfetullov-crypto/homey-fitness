@@ -1,15 +1,15 @@
-import {beginTransfers} from "./drive-fetch.js";
 const stage=document.querySelector(".coast");
 let canvas=stage.querySelector("canvas");
 // Full-detail stationary views rendered from this camera rig. Only a
 // direct chapter entry requests a still, never a pass through the city.
-const firstZone=/^#workout-|^#plan$/.test(location.hash)?1:["","#plan","#core","#progress","#achievements"].indexOf(location.hash);
-const firstMetre=[0,40,68,142.9,166][firstZone];
+const firstZone=(!location.hash||location.hash==="#overview")?0:/^#workout-|^#plan$/.test(location.hash)?1:["","#plan","#core","#progress","#achievements"].indexOf(location.hash);
+const firstMetre=[-9,40,68,142.9,166][firstZone];
 let arrival;
-if(firstZone>0&&innerWidth<=690){
+if(firstZone>=0&&innerWidth<=690){
   arrival=new Image();
   arrival.className="arrival";arrival.alt="";arrival.hidden=true;
-  arrival.src="./assets/night-"+firstZone+".webp";
+  arrival.onerror=()=>{arrival?.remove();arrival=null};
+  arrival.fetchPriority="high";arrival.src="./assets/night-"+firstZone+".webp";
   stage.append(arrival);
 }
 const app=document.querySelector("#app"), gauge=stage.querySelector(".frame-height");
@@ -17,7 +17,7 @@ const media=matchMedia("(prefers-reduced-motion: reduce)");
 const clamp=t=>Math.max(0,Math.min(1,t));
 const mix=(a,b,t)=>a+(b-a)*t;
 import {measurePanels} from "./panels.js";
-import {preview,disposePreview} from "./entry.js";
+import {preview,disposePreview} from "./preview.js";
 const smooth=(a,b,x)=>{const u=clamp((x-a)/(b-a));return u*u*(3-2*u)};
 const rail=document.querySelector(".city-line");
 let drive,loading=false,raf=0,last="",layout,dirty=true,anchor=null,leaving=null;
@@ -129,7 +129,7 @@ export function pinRoute(){
   };
 }
 // Tag poses so late worker replies cannot affect a newly measured layout.
-let worker,started=false,draws=0,layoutID=0,panelReply=null;
+let worker,started=false,draws=0,layoutID=0;
 let quality=1,delivered=0,pressure=0;
 function pace(){
   const time=performance.now(),dt=time-delivered;
@@ -194,7 +194,7 @@ async function load(main=false){
   loading=true;
   if(!main&&canvas.transferControlToOffscreen&&typeof Worker!=="undefined"){
     function retry(e){
-      worker?.terminate();worker=null;drive=null;started=loading=false;panelReply=null;last="";
+      worker?.terminate();worker=null;drive=null;started=loading=false;last="";
       console.warn("Local WebGL renderer",String(e));
       const replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;
       invalidate();load(true);
@@ -211,17 +211,12 @@ async function load(main=false){
         pace();
         if(stage.dataset.resolution!==data.size)stage.dataset.resolution=data.size;
         stage.dataset.draws=++draws;
-        if(!media.matches&&!document.hidden&&data.id===layoutID){
-          if(!stage.classList.contains("ready")&&(Math.abs(data.top-scrollY)<8||data.open))finish();
-          if(stage.classList.contains("ready")&&data.post!=null&&layout.crossingPost===data.post){
-            panelReply=data;
-            requestFrame();
-          }
-        }
+        if(!media.matches&&!document.hidden&&data.id===layoutID&&!stage.classList.contains("ready")&&
+          (Math.abs(data.top-scrollY)<8||data.open))finish();
       };
       const target=canvas.transferControlToOffscreen();
       worker.postMessage({canvas:target,dpr:devicePixelRatio},[target]);
-      beginTransfers(worker);return;
+      return;
     }catch(error){retry(error);return}
   }
   try{
@@ -231,6 +226,7 @@ async function load(main=false){
   }catch(e){fallback(e)}
 }
 function fallback(e){
+  disposePreview();
   drive=null;stage.classList.remove("ready","delivery");document.documentElement.dataset.webgl="fallback";
   console.warn("Using static city",e);
 }
@@ -269,7 +265,8 @@ function paint(now){
     const clip=top<=stops[i]?0:i<4&&top>stops[i+1]?-1:top-stops[i];
     if(layout.crops[i]===clip)continue;
     layout.crops[i]=clip;
-    layout.sections[i].style.clipPath=clip<0?"inset(100% 0 0)":clip?"inset("+clip+"px 0 0)":"none";
+    const section=layout.sections[i];
+    section.style.clipPath=clip<0?"inset(100% 0 0)":clip?"inset("+clip+"px 0 0)":"none";
   }
   const route=phase<.52 ? .22*entry : phase<1 ? .22+.78*m/40
     :phase<2 ? 1+(m-40)/28 : phase<3 ? 2+(m-68)/74.9
@@ -283,7 +280,7 @@ function paint(now){
   if(entry!==layout.entry){stage.dataset.entry=entry.toFixed(5);layout.entry=entry}
   stage.dataset.phase=phase.toFixed(5);
   stage.dataset.metres=m.toFixed(4);
-  const done=media.matches?null:items.find(o=>o.end>=top && o.end<top+65);
+  const done=media.matches||phase<1?null:items.find(o=>o.end>=top && o.end<top+65);
   if(leaving && done!==leaving)leaving.el.style.removeProperty("scale");
   if(done)done.el.style.scale=String(.98+.02*(done.end-top)/65);
   leaving=done;
@@ -303,28 +300,24 @@ function paint(now){
     const quick=!media.matches&&document.documentElement.dataset.webgl!=="fallback";
     stage.classList.toggle("quick",quick);
     if(arrival){
-      const onMark=w<=690&&Math.abs(m-firstMetre)<1.32&&!media.matches;
-      arrival.hidden=!onMark;
-      if(onMark)arrival.style.top=center+"px";
+      const onMark=w<=690&&(firstZone===0?top===0:Math.abs(m-firstMetre)<1.32)&&!media.matches;
+      arrival.hidden=!onMark&&(!quick||stage.classList.contains("preview-ready"));
+      if(!arrival.hidden)arrival.style.top=center+"px";
     }
-    if(quick&&(!arrival||arrival.hidden||!arrival.naturalWidth))preview(w,h,center,entry,m);
+    if(quick){
+      if(arrival)arrival.classList.toggle("leaving-poster",firstZone===0?top>0:Math.abs(m-firstMetre)>=1.32);
+      preview(w,h,center,entry,m);
+    }
     layout.panels.update(top);
     if(!drive||media.matches)return;
   }
   const signature=[m,journey.post,center,w,h,entry,journey.offsetX,y].join("/");
   if(worker){
-    // Couple each text phase to the pose actually submitted by the worker.
-    const crossing=journey.post!=null&&Math.abs(m-journey.post)<=.391;
-    layout.crossingPost=crossing?journey.post:null;
-    if(!crossing||!stage.classList.contains("ready"))layout.panels.update(top);
+    // Send the same scroll sample to the DOM and renderer once per refresh.
+    layout.panels.update(top);
     if(signature!==last){
       sendPose([journey,center,w,h,entry],top);
       last=signature;
-    }
-    if(panelReply){
-      if(panelReply.id===layoutID&&layout.crossingPost===panelReply.post)
-        layout.panels.update(panelReply.top);
-      panelReply=null;
     }
     return;
   }
@@ -349,6 +342,8 @@ new ResizeObserver(invalidate).observe(app);
 window.addEventListener("scroll",requestFrame,{passive:true});
 // A single passive scroll listener plus the ResizeObserver above cover
 // both native gestures and content-size changes without another frame loop.
+// Start the renderer and asset requests immediately. The lighter preview
+// also runs independently of the HTML controls.
 requestFrame();load();
 
 window.visualViewport?.addEventListener("resize",requestFrame,{passive:true});

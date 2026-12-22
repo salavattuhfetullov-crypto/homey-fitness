@@ -17,6 +17,14 @@
   <link rel="preload" href="assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 
 
+  <script>
+    // The full-resolution camera still can be decoded while the UI parses.
+    if(innerWidth<=690&&(!location.hash||location.hash==="#overview")&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+      const cover=document.createElement("link");
+      cover.rel="preload";cover.as="image";cover.href="./assets/night-0.webp";
+      cover.fetchPriority="high";document.head.append(cover);
+    }
+  </script>
   <style>/* INLINE_CSS */</style>
 
 </head>

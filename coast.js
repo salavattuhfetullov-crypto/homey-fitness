@@ -1,4 +1,4 @@
-import {incoming,readAsset} from "./drive-fetch.js";
+import {assets,readAsset} from "./drive-fetch.js";
 import {sunset} from "./drive-cache.js";
 import {slideAt,cameraRig,deliveryPose,yardKit,ropes} from './rig.js';
 import {buildCity} from './city.js';
@@ -283,13 +283,13 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
   const [model,env]=await resources;
   scene.add(model.car);
   const spray=water(model.car);
-  const updateCity=buildCity(scene,env,{T,point,offset,angle,gate,stations,length,reflection,mergeGeometries});
+  const updateCity=buildCity(scene,env,{T,point,offset,angle,gate,stations,length,reflection,mergeGeometries,msaa:gl.getParameter(gl.SAMPLES)>1});
   const container=freight(scene);
   let oldW,oldH,tracking,rig;
   const lookTarget=new V();
   // Static geometry is already in local space. Only parent transforms change.
   scene.traverse(o=>{if(o.isMesh && o.parent===scene && o.renderOrder!==-2){
-    o.updateMatrix();o.matrixAutoUpdate=false;
+    o.updateMatrix();o.updateMatrixWorld(true);o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false;
   }});
   // Compile off the UI thread, including the door and close-up materials.
   camera.position.set(1,1,13);camera.lookAt(0,1,-9);
@@ -346,7 +346,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
       renderer.setScissorTest(true);
       renderer.setScissor(0,0,1,1);
       try{
-        for(const m of [0,19,44.8,69.98])
+        for(const m of [-.1,19,44.8,69.98])
           drive({m,post:m||null,stage:args[0].stage},center,w,h,1);
       }finally{renderer.setScissorTest(false)}
     }
@@ -357,7 +357,16 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
 
 // Pair each submitted pose with its native scroll coordinate.
 if(typeof document==="undefined"){
-  const transfers=incoming();
+
+  // Overlap cache reads and decompression with graphics setup.
+  // consume releases the references after parsing, including failed attempts.
+  const loading=new Map(Object.keys(assets).map(key=>[key,readAsset(key).catch(()=>null)]));
+  async function consume(key){
+    const value=await loading.get(key);
+    loading.delete(key);
+    if(!value)throw Error("Unavailable: "+key);
+    return value;
+  }
   let paint,surface,device,cold=true;
   // The screen clock is the only pacer. A fling replaces a pending pose
   // instead of queuing stale GPU work. Don't schedule frames while idle.
@@ -382,11 +391,10 @@ if(typeof document==="undefined"){
   };
   async function render(data){
     try{
-      if(data.key){transfers.accept(data);return}
       if(data.canvas){
         surface=data.canvas;
         surface.addEventListener("webglcontextlost",e=>{e.preventDefault();self.postMessage({error:"WebGL context lost"})});
-        paint=await makeDrive(surface,data.dpr,transfers.read);
+        paint=await makeDrive(surface,data.dpr,consume);
         const gl=surface.getContext("webgl2"),ext=gl.getExtension("WEBGL_debug_renderer_info");
         device=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):"WebGL 2";
         self.postMessage({loaded:true,device});

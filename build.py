@@ -18,7 +18,11 @@ def bundle(entry, *options):
 # The current workout is usable even while the 3D module is downloading.
 drive = bundle('coast.js')
 version = hashlib.sha256(drive.encode()).hexdigest()[:12]
-app = bundle('app.js', '--external:./coast.js')
+preview = bundle('entry.js')
+preview_version = hashlib.sha256(preview.encode()).hexdigest()[:12]
+app = bundle('app.js', '--external:./coast.js', '--external:./entry.js')
+app = app.replace('./entry.js', f'./preview-runtime.js?v={preview_version}')
+(root / 'preview-runtime.js').write_bytes(preview.encode())
 lazy_import = 'import("./coast.js")'
 if lazy_import not in app or '</script' in app.lower():
     raise RuntimeError('Check lazy import or inline script escaping')

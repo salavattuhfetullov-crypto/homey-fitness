@@ -241,12 +241,20 @@
 
 
 .lit-word{white-space:nowrap}
-.lit-word > span{display:inline-block}
+.lit-word > span{display:inline-block;transition:none}
 .travelling .day-card,.travelling .core-card{position:relative;isolation:isolate;overflow:clip}
 .window-wash{display:none}
 .travelling .window-wash{
   display:block;position:absolute;inset:auto -12% -58% auto;width:85%;height:145%;
   z-index:-1;pointer-events:none;opacity:0;
+  background:url(assets/corner-light.png) 0 0 / 100% 100% no-repeat;
 }
 .travelling [inert]{pointer-events:none!important;visibility:hidden}
 .travelling .in-frame{will-change:transform}
+
+.travelling .day-face,.travelling .core-shutter{isolation:isolate}
+@media (max-width:700px){
+  .travelling .day-card,.travelling .core-card{contain:paint}
+  .travelling .day-copy h3,.travelling .core-card h2,.travelling .day-copy p,
+  .travelling .core-card ul,.travelling .window-wash{will-change:transform,opacity}
+}

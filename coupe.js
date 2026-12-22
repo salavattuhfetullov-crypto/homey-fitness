@@ -24,21 +24,24 @@ function shadow(base,w,h,y,alpha,sharpness){
   const o = new T.Mesh(g,m);
   o.rotation.x=-Math.PI/2;o.position.y=y;o.renderOrder=-2;base.add(o);
 }
-// Use a conservative offline visibility proof only on the two straight
-// tracking shots. Turning, opening and all wheels retain the full indices.
-function trackFaces(car,sight){
+// Conservative static occlusion on two tracking shots and back-face
+// rejection on the first curve. Keep full indices for moving wheel parts.
+function trackFaces(car,sight,bend){
   const stride=158331;
   if(!sight||sight.length!==Math.ceil(2*stride/8))return ()=>{};
+  const hasBend=bend?.length===Math.ceil(3*stride/8);
+  const views=hasBend?[0,1,2,3,4]:[0,1];
   const lists=[];
   let at=0,mode=0;
   for(const mesh of car.children){
     if(!mesh.isMesh||!mesh.name.startsWith("Object_")||!mesh.geometry.index)continue;
     const g=mesh.geometry,raw=g.index.array;
-    const pair=[0,stride].map(start=>{
+    const pair=views.map(view=>{
+      const bits=view<2?sight:bend,start=(view<2?view:view-2)*stride;
       const dst=new raw.constructor(raw.length);
       let n=0,bit=start+at;
       for(let j=0;j<raw.length;j+=3,bit++){
-        if(!(sight[bit>>3]&(1<<(bit&7))))continue;
+        if(!(bits[bit>>3]&(1<<(bit&7))))continue;
         dst[n++]=raw[j];dst[n++]=raw[j+1];dst[n++]=raw[j+2];
       }
       return n===raw.length?g.index:new T.BufferAttribute(dst.subarray(0,n),1);
@@ -48,13 +51,15 @@ function trackFaces(car,sight){
   }
   if(at!==stride)return ()=>{};
   return m=>{
-    const next=m>=40&&m<=60.1?1:m>=68&&m<=87?2:0;
+    const next=m>=40&&m<=60.1?1:m>=68&&m<=87?2:
+      hasBend&&m>=3&&m<40?(m<9?3:m<27?4:5):0;
     if(next===mode)return;
     for(const entry of lists)entry[0].setIndex(entry[next+1]);
     mode=next;
   };
 }
 export async function coupe(read){
+  const turnMask=read?read("bend").then(({buffer})=>new Uint8Array(buffer)).catch(()=>null):null;
   const mask=read?read("sight").then(({buffer})=>new Uint8Array(buffer)).catch(()=>null):null;
   const [{scene},occlusion]=await cachedCar(new GLTFLoader(),read).catch(()=>Promise.all([
     new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(new URL('assets/m4-road.glb',import.meta.url).href),
@@ -235,7 +240,7 @@ export async function coupe(read){
     const top=new T.BufferGeometry();top.setIndex(roof);top.setAttribute("color",g.attributes.color);top.setAttribute("position",v);top.setAttribute("normal",g.attributes.normal);
     const panel=new T.Mesh(top,trim);panel.position.y=.002;car.add(panel);
   }
-  return {car,selectFaces:trackFaces(car,await mask),drive(distance,curvature,turn,shade,brake,travel,inside,opening,postOffset,correction,slip){
+  return {car,selectFaces:trackFaces(car,await mask,await turnMask),drive(distance,curvature,turn,shade,brake,travel,inside,opening,postOffset,correction,slip){
     release.value=T.MathUtils.smoothstep(opening,.584,.722); shopPass.value=postOffset;
     hold.value=inside;
     arcDistance.value=travel;

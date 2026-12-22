@@ -6,21 +6,12 @@ const idle={transitions:[],planTransitions:[],update(){}};
 let focusCard;
 const ease=(a,b,x)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u)};
 const faces=new WeakMap();
-// Rasterise the broad penumbra once. No new gradient shaders or inherited
-// custom properties need to be evaluated on the first frame of a crossing.
-let texture;
+// The same pre-rasterised wash is shared by every card. No synchronous
+// 2D context creation or canvas readback on the first layout.
 function cornerLight(card){
-  if(!texture){
-    texture=document.createElement("canvas");
-    texture.width=texture.height=80;
-    const c=texture.getContext("2d"),g=c.createRadialGradient(40,40,0,40,40,40);
-    g.addColorStop(0,"#fa648438");g.addColorStop(.44,"#fa64841b");g.addColorStop(1,"#fa648400");
-    c.fillStyle=g;c.fillRect(0,0,80,80);
-  }
-  const lamp=texture.cloneNode(false);
+  const lamp=document.createElement("span");
   lamp.className="window-wash";
   lamp.setAttribute("aria-hidden","true");
-  lamp.getContext("2d").drawImage(texture,0,0);
   card.append(lamp);return lamp;
 }
 function face(frame){
@@ -51,7 +42,7 @@ function reset(frame){
   if(!f)return;
   f.lamp.style.opacity="0";
   for(const el of [f.title,...f.chars,...f.copy,...frame.querySelectorAll("#day-drawer")]){
-    el.style.removeProperty("opacity");el.style.removeProperty("transform");
+    el.style.removeProperty("color");el.style.removeProperty("opacity");el.style.removeProperty("transform");
   }
   f.key=null;
 }
@@ -72,20 +63,20 @@ function reveal(frame,show,t,y){
   const enter=t>=.405;
   const level=enter?ease(.405,.532,t):1-ease(.25,.405,t);
   f.lamp.style.opacity=String(Math.sin(t*Math.PI)**2);
-  f.lamp.style.transform="translate3d("+(t*30-15)+"%,0,0)";
+  f.lamp.style.transform="translateX("+(t*30-15)+"%)";
   for(const el of f.copy){
     el.style.opacity=level;
-    el.style.transform=level===1?"none":"translate3d(0,"+((enter?8:-8)*(1-level))+"px,0)";
+    el.style.transform=level===1?"none":"translateY("+((enter?8:-8)*(1-level))+"px)";
   }
   if(drawer)drawer.style.opacity=level;
-  // Move the entire heading as one layer. Letters only change alpha.
+  // Move the entire heading as one layer. Letters only change text alpha.
   const titleLevel=enter?ease(.405,.529,t):1-ease(.23,.405,t);
   f.title.style.transform=titleLevel===1?"none":"translateY("+((enter?8:-8)*(1-titleLevel))+"px)";
   for(let i=0;i<f.chars.length;i++){
     const d=.05*i/f.chars.length;
     const a=enter?ease(.405+d,.479+d,t):1-ease(.23+d,.329+d,t);
     const el=f.chars[i];
-    el.style.opacity=a;
+    el.style.color=a===1?"":"rgb(245 240 244 / "+a+")";
   }
 }
 document.addEventListener("focusin",event=>focusCard?.(event));

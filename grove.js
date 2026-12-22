@@ -1,7 +1,7 @@
 // Street trees are built once. Branches share a tapered trunk batch.
 // Each crown is an irregular cloud of overlapping sprays, with mip-filtered
 // leaf silhouettes fixed in world space so they don't spin with the camera.
-export function grove(T,scene,box,patch,metal,earth){
+export function grove(T,scene,box,patch,metal,earth,msaa){
   let seed=21771;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
   const {sin,cos,PI}=Math;
@@ -53,6 +53,7 @@ export function grove(T,scene,box,patch,metal,earth){
     }
   }
   const leafMat=new T.ShaderMaterial({
+    defines:msaa?{COVERAGE:1}:{},
     uniforms:{leafMap:{value:map}},side:T.DoubleSide,alphaToCoverage:true,
     vertexShader:`attribute vec3 tone;varying vec3 tint;varying vec2 v;varying float dist;
     void main(){v=uv;tint=tone;vec4 p=modelViewMatrix*vec4(position,1.);dist=-p.z;gl_Position=projectionMatrix*p;}`,
@@ -61,7 +62,9 @@ export function grove(T,scene,box,patch,metal,earth){
       vec4 f=texture2D(leafMap,v);
       float near=1.-smoothstep(15.,58.,dist);
       float alpha=smoothstep(.15+.11*near,.54+.15*near,f.a);
-      if(alpha<.03)discard;
+      #ifndef COVERAGE
+        if(alpha<.03)discard;
+      #endif
       vec3 rgb=tint*(.42+.92*f.r);
       gl_FragColor=vec4(mix(vec3(.076,.085,.134),rgb,.68+near*.32),alpha);
     }`

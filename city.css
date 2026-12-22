@@ -40,3 +40,6 @@ body{background:#31303b}
 #app .achievement-intro{margin-top:14px}
 #app :is(.guide-grid,.exercise-panel) .section-head{box-shadow:0 6px 21px -12px #11172755}
 @media(min-width:701px){.coast .still{max-height:100svh}}
+
+.coast.quick:not(.preview-ready) #preview{opacity:0}
+.coast.quick.preview-ready .leaving-poster{display:none}

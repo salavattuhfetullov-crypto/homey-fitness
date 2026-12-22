@@ -1,24 +1,21 @@
 import {slideAt,cameraRig,deliveryPose,yardKit,ropes} from './rig.js';
 import lod from './city-lod.js';
 
-// A small WebGL pass, shipped in the document. Same metres, hinge, wheel
+// A small WebGL pass, loaded independently. Same metres, hinge, wheel
 // radii, camera pose and quantised M4 geometry as the detailed renderer.
 // One-metre samples of the detailed Catmull-Rom exit. Keep Three.js off the critical path.
 const bend=[[0,0.00224,0.00143],[0.02564,0.99965,0.04775],[0.08684,1.99773,0.06945],[0.15279,2.99552,0.05598],[0.18545,3.99484,0.00254],[0.14569,4.99366,-0.08746],[0.00398,5.98051,-0.19886],[-0.21194,6.95948,-0.23331],[-0.46089,7.92795,-0.27109],[-0.74989,8.88518,-0.31688],[-1.0872,9.82648,-0.37345],[-1.48369,10.74433,-0.44513],[-1.9539,11.62652,-0.53875],[-2.5169,12.4522,-0.66477],[-3.19365,13.18663,-0.82174],[-3.9646,13.8227,-0.9353],[-4.79641,14.37722,-1.0279],[-5.67333,14.85741,-1.11077],[-6.58628,15.26488,-1.19142],[-7.52963,15.59597,-1.27641],[-8.49889,15.84066,-1.37347],[-9.48854,15.9798,-1.49409],[-10.48733,15.98162,-1.64416],[-11.47746,15.84536,-1.76555],[-12.44726,15.60295,-1.86302],[-13.39127,15.2738,-1.9482],[-14.30503,14.8681,-2.02888],[-15.18288,14.38968,-2.11161],[-16.01593,13.83703,-2.20387],[-16.78857,13.2031,-2.31674],[-17.46817,12.47117,-2.47327],[-18.03372,11.64717,-2.60023],[-18.50591,10.76607,-2.69449],[-18.90398,9.84894,-2.76662],[-19.24258,8.9081,-2.82348],[-19.53265,7.95115,-2.8695],[-19.7825,6.98286,-2.90744],[-19.99907,6.00452,-2.94078],[-20.14465,5.01788,-3.05084],[-20.1854,4.01911,-3.14551],[-20.1502,3.01989,-3.20028],[-20.08301,2.02223,-3.21039]];
-let draw,failed=false;
-export function preview(w,h,center,u,m){
-  if(failed){document.querySelector('.coast').classList.remove('quick');return}
-  try{
-    draw??=initialize(document.querySelector("#preview"));
-    draw(w,h,center,u,m);
-  }catch{failed=true;document.querySelector(".coast").classList.remove("quick")}
-}
-export function disposePreview(){
-  if(!draw)return;
-  draw.dispose();draw=null;
+// The small renderer is also the fallback for browsers without transferable canvases.
+if(typeof document==="undefined"){
+  let draw;
+  self.onmessage=({data})=>{
+    if(data.canvas)draw=initialize(data.canvas);
+    draw(...data.args);
+    self.postMessage({preview:true});
+  };
 }
 const smooth=(a,b,t)=>{const v=Math.min(1,Math.max(0,(t-a)/(b-a)));return v*v*(3-2*v)};
-function initialize(canvas){
+export function initialize(canvas){
   const gl=canvas.getContext("webgl2",{alpha:false,antialias:true});
   if(!gl)throw Error();
   const program=gl.createProgram();
@@ -63,6 +60,9 @@ function initialize(canvas){
     const sh=gl.createShader(kind);gl.shaderSource(sh,text);gl.compileShader(sh);gl.attachShader(program,sh);gl.deleteShader(sh);
   }
   gl.linkProgram(program);gl.useProgram(program);
+  const locations={};
+  for(const name of ["eye","view","lens","hoist","doorAngle"])
+    locations[name]=gl.getUniformLocation(program,name);
   const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)}
   gl.enable(gl.DEPTH_TEST);
@@ -154,8 +154,8 @@ function initialize(canvas){
     }
   }
   const yard=head;let bufferReady=false;
-  function render(w,h,center,u,m){
-    const ratio=Math.min(1.5,devicePixelRatio);
+  function render(w,h,center,u,m,dpr){
+    const ratio=Math.min(1.5,dpr);
     if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio)){
       canvas.width=w*ratio;canvas.height=h*ratio;gl.viewport(0,0,canvas.width,canvas.height);
     }
@@ -169,9 +169,9 @@ function initialize(canvas){
     const {exit:ex,angle:relative,elevation,focus,aimY,distance:dist,viewWidth:span,shift}=cameraRig(m,w,u,h,slip);
     const angle=relative+bearing+slip;
     const c=cos(angle),s=sin(angle),len=hypot(dist,aimY-elevation),f=dist/len,g=(aimY-elevation)/len;
-    gl.uniform3f(gl.getUniformLocation(program,'eye'),px+s*dist,elevation,pz+c*dist);
-    gl.uniformMatrix3fv(gl.getUniformLocation(program,'view'),false,[c,s*g,-s*f,0,f,g,-s,c*g,-c*f]);
-    gl.uniform4f(gl.getUniformLocation(program,'lens'),2*len/span,2*len*w/span/h,2*shift,1-2*(center-(aimY-focus)*w/span)/h);
+    gl.uniform3f(locations.eye,px+s*dist,elevation,pz+c*dist);
+    gl.uniformMatrix3fv(locations.view,false,[c,s*g,-s*f,0,f,g,-s,c*g,-c*f]);
+    gl.uniform4f(locations.lens,2*len/span,2*len*w/span/h,2*shift,1-2*(center-(aimY-focus)*w/span)/h);
     gl.clearColor(.06,.05,.12,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     head=yard;
     floor(px,pz,200,200,0,[.31,.31,.36]);
@@ -181,8 +181,8 @@ function initialize(canvas){
       face(mark(-2.66,-.66),mark(-2.59,-.66),mark(-2.59,.66),mark(-2.66,.66),metal);
     }
     const {lift,swing:panel,hook,lock}=deliveryPose(u),swing=Math.PI*.5*panel;
-    gl.uniform1f(gl.getUniformLocation(program,"hoist"),lift);
-    gl.uniform1f(gl.getUniformLocation(program,"doorAngle"),panel);
+    gl.uniform1f(locations.hoist,lift);
+    gl.uniform1f(locations.doorAngle,panel);
     const a=cos(swing),b=sin(swing);
     if(m>=60&&m<94){
       moving=true;
@@ -268,8 +268,6 @@ function initialize(canvas){
   }
   render.dispose=()=>{
     gl.deleteBuffer(buffer);gl.deleteProgram(program);
-    const fresh=canvas.cloneNode(false);fresh.width=fresh.height=1;
-    canvas.replaceWith(fresh);
     canvas.width=canvas.height=1;
   };
   return render;

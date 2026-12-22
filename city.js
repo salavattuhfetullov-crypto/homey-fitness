@@ -30,15 +30,21 @@ export function buildCity(scene,env,ctx){
     obj.computeBoundingSphere();scene.add(obj);
     // Keep source order (including coplanar trim). A sphere fully encloses
     // each box under any yaw, including a margin for float rounding.
-    const bounds=parts.map(([_,x,y,z,w,h,d])=>new T.Sphere(new T.Vector3(x,y,z),Math.hypot(w,h,d)/2+.05));
+    const bounds=new Float32Array(parts.length*4);
+    parts.forEach(([_,x,y,z,w,h,d],i)=>bounds.set([x,y,z,Math.hypot(w,h,d)/2+.05],i*4));
     const matrices=obj.instanceMatrix,colors=obj.instanceColor;
     const sourceM=matrices.array.slice(),sourceC=colors.array.slice();
     const visible=new Int32Array(parts.length).fill(-1);
     matrices.setUsage(T.DynamicDrawUsage);colors.setUsage(T.DynamicDrawUsage);
     cullers.push(()=>{
       let count=0,start=parts.length,end=0;
-      for(let i=0;i<bounds.length;i++){
-        if(!clip.intersectsSphere(bounds[i]))continue;
+      const planes=clip.planes;
+      objects:for(let i=0,q=0;i<parts.length;i++,q+=4){
+        const x=bounds[q],y=bounds[q+1],z=bounds[q+2],r=bounds[q+3];
+        for(let j=0;j<6;j++){
+          const plane=planes[j],n=plane.normal;
+          if(n.x*x+n.y*y+n.z*z+plane.constant< -r)continue objects;
+        }
         if(visible[count]!==i){
           visible[count]=i;start=Math.min(start,count);end=count+1;
           for(let j=0;j<16;j++)matrices.array[count*16+j]=sourceM[i*16+j];
@@ -702,7 +708,7 @@ export function buildCity(scene,env,ctx){
     const g=new T.PlaneGeometry(w,d).rotateX(-PI/2).translate(x,.006,z);
     patches.push(g);
   }
-  const {tree,flush}=grove(T,scene,box,patch,iron,joint);
+  const {tree,flush}=grove(T,scene,box,patch,iron,joint,ctx.msaa);
   for(const [z,r] of [[2.1,1.31],[-5.65,1.48],[-12.6,1.28],[-18.83,1.39]]){
     tree(-16.18,z,r,true);
     const x=-16.33,l=z+1.6;
