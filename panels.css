@@ -243,12 +243,10 @@
 .lit-word{white-space:nowrap}
 .lit-word > span{display:inline-block}
 .travelling .day-card,.travelling .core-card{position:relative;isolation:isolate;overflow:clip}
-#app .travelling :is(.day-card,.core-card)::before{
-  content:"";position:absolute;inset:auto -12% -58% auto;width:85%;height:145%;
-  z-index:-1;pointer-events:none;opacity:var(--wash,0);
-  background:radial-gradient(ellipse closest-side,#fa648438,#fa64841b 44%,transparent 100%);
-  transform:translate3d(var(--drift,0%),0,0);
-  border:0;border-radius:0;box-shadow:none;
+.window-wash{display:none}
+.travelling .window-wash{
+  display:block;position:absolute;inset:auto -12% -58% auto;width:85%;height:145%;
+  z-index:-1;pointer-events:none;opacity:0;
 }
 .travelling [inert]{pointer-events:none!important;visibility:hidden}
 .travelling .in-frame{will-change:transform}

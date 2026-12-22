@@ -1,8 +1,10 @@
-import {cameraRig,deliveryPose,yardKit,ropes} from './rig.js';
+import {slideAt,cameraRig,deliveryPose,yardKit,ropes} from './rig.js';
 import lod from './city-lod.js';
 
 // A small WebGL pass, shipped in the document. Same metres, hinge, wheel
 // radii, camera pose and quantised M4 geometry as the detailed renderer.
+// One-metre samples of the detailed Catmull-Rom exit. Keep Three.js off the critical path.
+const bend=[[0,0.00224,0.00143],[0.02564,0.99965,0.04775],[0.08684,1.99773,0.06945],[0.15279,2.99552,0.05598],[0.18545,3.99484,0.00254],[0.14569,4.99366,-0.08746],[0.00398,5.98051,-0.19886],[-0.21194,6.95948,-0.23331],[-0.46089,7.92795,-0.27109],[-0.74989,8.88518,-0.31688],[-1.0872,9.82648,-0.37345],[-1.48369,10.74433,-0.44513],[-1.9539,11.62652,-0.53875],[-2.5169,12.4522,-0.66477],[-3.19365,13.18663,-0.82174],[-3.9646,13.8227,-0.9353],[-4.79641,14.37722,-1.0279],[-5.67333,14.85741,-1.11077],[-6.58628,15.26488,-1.19142],[-7.52963,15.59597,-1.27641],[-8.49889,15.84066,-1.37347],[-9.48854,15.9798,-1.49409],[-10.48733,15.98162,-1.64416],[-11.47746,15.84536,-1.76555],[-12.44726,15.60295,-1.86302],[-13.39127,15.2738,-1.9482],[-14.30503,14.8681,-2.02888],[-15.18288,14.38968,-2.11161],[-16.01593,13.83703,-2.20387],[-16.78857,13.2031,-2.31674],[-17.46817,12.47117,-2.47327],[-18.03372,11.64717,-2.60023],[-18.50591,10.76607,-2.69449],[-18.90398,9.84894,-2.76662],[-19.24258,8.9081,-2.82348],[-19.53265,7.95115,-2.8695],[-19.7825,6.98286,-2.90744],[-19.99907,6.00452,-2.94078],[-20.14465,5.01788,-3.05084],[-20.1854,4.01911,-3.14551],[-20.1502,3.01989,-3.20028],[-20.08301,2.02223,-3.21039]];
 let draw,failed=false;
 export function preview(w,h,center,u,m){
   if(failed){document.querySelector('.coast').classList.remove('quick');return}
@@ -66,7 +68,13 @@ function initialize(canvas){
   gl.enable(gl.DEPTH_TEST);
   const arr=new Float32Array(520000);
   let head=0;
-  function put(p,c){arr[head++]=p[0];arr[head++]=p[1];arr[head++]=p[2];arr[head++]=c[0];arr[head++]=c[1];arr[head++]=c[2]}
+  let moving=false,px=0,pz=0,cs=1,sn=0;
+  function put(p,c){
+    if(moving){
+      arr[head++]=px+cs*p[0]+sn*p[2];arr[head++]=p[1];arr[head++]=pz+cs*p[2]-sn*p[0];
+      arr[head++]=c[0];arr[head++]=c[1];arr[head++]=c[2];return;
+    }
+    arr[head++]=p[0];arr[head++]=p[1];arr[head++]=p[2];arr[head++]=c[0];arr[head++]=c[1];arr[head++]=c[2]}
   function face(a,b,c,d,col){put(a,col);put(b,col);put(c,col);put(a,col);put(c,col);put(d,col)}
   const wall=(x,y,z,b,h,c)=>face([x-b/2,y,z],[x+b/2,y,z],[x+b/2,y+h,z],[x-b/2,y+h,z],c);
   const floor=(x,z,b,d,y,c)=>face([x-b/2,y,z-d/2],[x+b/2,y,z-d/2],[x+b/2,y,z+d/2],[x-b/2,y,z+d/2],c);
@@ -101,7 +109,7 @@ function initialize(canvas){
     if(Math.abs(dz)>.04)face([a[0]-r*.5,a[1],a[2]],[a[0]+r*.5,a[1],a[2]],[b[0]+r*.5,b[1],b[2]],[b[0]-r*.5,b[1],b[2]],rgb(c));
   }
   yardKit(crate,line);
-  for(const [x,z,b,d,h] of [[11,-13,8,12,12.6],[12,-32,9,13,12.6],[-10,-26,5,7,5.4],[-11,-52,6,9,9],[10,-55,10,16,10.5],[1,-78,9,12,9],[-16.5,-7.2,3,26,3.8]]){
+  for(const [x,z,b,d,h] of [[-12.47,2.82,6.04,7.2,13],[-12.12,-12.61,5.64,13.71,10],[-37,12,8,11,15.2],[11,-13,8,12,15.2],[12,-32,9,13,12.6],[-10,-26,5,7,5.4],[-11,-52,6,9,9],[10,-55,10,16,10.5],[1,-78,9,12,9],[-12.54,-7.2,6.8,27,3.8]]){
     block(x,h/2,z,b,h,d,[.61,.59,.62]);
     for(let i=0;i<Math.floor(h/3);i++)for(let j=0;j<b-1;j+=2){
       wall(x-b/2+j+1,.51+i*3,z+d*.5+.02,1.22,1.94,(i+j)%3?metal:[.94,.76,.53]);
@@ -110,6 +118,11 @@ function initialize(canvas){
       const vx=x-Math.sign(x)*(b/2+.03),vy=.46+i*3,vz=z-d/2+j+.1;
       face([vx,vy,vz],[vx,vy+2,vz],[vx,vy+2,vz+1.5],[vx,vy,vz+1.5],(i+j)%3?metal:lamp);
     }
+  }
+  block(-12.47,8.35,6.94,2,9.12,1.12,[.44,.22,.19]);
+  for(let i=0;i<3;i++)wall(-12.47,4.52+3.04*i,7.52,1.55,1.94,i?dark:lamp);
+  for(const [x,z,w,d] of [[11,-13,8,12],[-37,12,8,11]]){
+    for(let i=0;i<5;i++)block(x,3.06+i*3.04,z,w+2.55,.22,d+2.55,metal);
   }
   block(-8,6.53,-36,3.7,13.06,3.7,[.56,.54,.53]);
   block(-8,13.14,-36,4.38,.25,4.38,dark);
@@ -146,42 +159,42 @@ function initialize(canvas){
     if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio)){
       canvas.width=w*ratio;canvas.height=h*ratio;gl.viewport(0,0,canvas.width,canvas.height);
     }
-    const {exit:ex,angle,elevation,focus,aimY,distance:dist,viewWidth:span,shift}=cameraRig(m,w,u,h);
+    const i=Math.max(0,Math.min(40,Math.floor(m))),t=Math.max(0,Math.min(1,m-i));
+    const at=k=>bend[i][k]*(1-t)+bend[i+1][k]*t;
+    const bearing=m<0?0:m>=41?-Math.PI:at(2);
+    const {slip,lateral}=slideAt(m,Math.sign(bend[27][2]-bend[10][2]));
+    px=(m<0?0:m>=41?-20:at(0))+cos(bearing)*lateral;
+    pz=(m<0?m:m>=41?43.02-m:at(1))-sin(bearing)*lateral;
+    cs=cos(bearing+slip);sn=sin(bearing+slip);
+    const {exit:ex,angle:relative,elevation,focus,aimY,distance:dist,viewWidth:span,shift}=cameraRig(m,w,u,h,slip);
+    const angle=relative+bearing+slip;
     const c=cos(angle),s=sin(angle),len=hypot(dist,aimY-elevation),f=dist/len,g=(aimY-elevation)/len;
-    gl.uniform3f(gl.getUniformLocation(program,'eye'),s*dist,elevation,m+c*dist);
+    gl.uniform3f(gl.getUniformLocation(program,'eye'),px+s*dist,elevation,pz+c*dist);
     gl.uniformMatrix3fv(gl.getUniformLocation(program,'view'),false,[c,s*g,-s*f,0,f,g,-s,c*g,-c*f]);
     gl.uniform4f(gl.getUniformLocation(program,'lens'),2*len/span,2*len*w/span/h,2*shift,1-2*(center-(aimY-focus)*w/span)/h);
     gl.clearColor(.06,.05,.12,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     head=yard;
-    floor(0,m,200,200,0,[.31,.31,.36]);
-    for(let i=-6;i<7;i++){
-      wall(i*5,0,-86,4.99,10+6*Math.sin(i*12),[.62,.61,.68]);
-
-      floor(0,i*3.8+Math.floor(m/3.8)*3.8,12,.035,.002,dark);
-      if(m>3){
-        const z=4*i+Math.floor(m/4)*4;
-        for(const x of [-5,5]){
-          if(x>0)continue;
-          face([x,0,z],[x,0,z+4],[x,7,z+4],[x,7,z],[.47,.47,.54]);
-          const u=x*.989;
-          face([u,.35,z+.13],[u,.35,z+3.87],[u,3,z+3.87],[u,3,z+.13],i%3?metal:[.92,.81,.68]);
-        }
-      }
+    floor(px,pz,200,200,0,[.31,.31,.36]);
+    for(let i=0;i<40;i+=4){
+      const [x,z,r]=bend[i],u=cos(r),v=sin(r);
+      const mark=(a,b)=>[x+a*u+b*v,.005,z-a*v+b*u];
+      face(mark(-2.66,-.66),mark(-2.59,-.66),mark(-2.59,.66),mark(-2.66,.66),metal);
     }
-
     const {lift,swing:panel,hook,lock}=deliveryPose(u),swing=Math.PI*.5*panel;
     gl.uniform1f(gl.getUniformLocation(program,"hoist"),lift);
     gl.uniform1f(gl.getUniformLocation(program,"doorAngle"),panel);
     const a=cos(swing),b=sin(swing);
     if(m>=60&&m<94){
+      moving=true;
       // Keep direct links under the viaduct before the detailed GLB arrives.
-      floor(0,76,10,26,3.11,[.25,.27,.325]);
+      floor(0,76-m,10,26,3.11,[.25,.27,.325]);
       for(let z=64;z<=88;z+=4){
-        wall(-4.11,0,z,.56,3,metal);
-        wall(0,2.77,z,9.3,.28,dark);
-        floor(-2.2,z,2.3,.12,2.73,lamp);
+        wall(-4.11,0,z-m,.56,3,metal);
+        wall(0,2.77,z-m,9.3,.28,dark);
+        floor(-2.2,z-m,2.3,.12,2.73,lamp);
       }
-      for(let z=67.47;z<91;z+=2.55)floor(0,z,9,.044,.009,dark);
+      for(let z=67.47;z<91;z+=2.55)floor(0,z-m,9,.044,.009,dark);
+      moving=false;
     }
     if(m<22){
     ropes(u,crate,line);
@@ -211,7 +224,7 @@ function initialize(canvas){
     if(u>.437&&u<.501)door(-1.27+2.54*smooth(.437,.501,u),.16,.045,2,.151,pink);
     }
     if(u>.49){
-      floor(0,m,2.1,4.9,.015,[.14,.12,.16]);
+      moving=true;floor(0,0,2.1,4.9,.015,[.14,.12,.16]);
       const lift=.034*(1-smooth(-5.3,-2.36,m));
       const wheelFront=(m+9)/.363,wheelBack=(m+9)/.371;
       const sf=sin(wheelFront),cf=cos(wheelFront),sb=sin(wheelBack),cb=cos(wheelBack);
@@ -224,7 +237,7 @@ function initialize(canvas){
             const c=front?cf:cb,s=front?sf:sb,dy=y-r,dz=z-hub;
             y=r+dy*c-dz*s;z=hub+dz*c+dy*s;
           }
-          v[1]=y+lift;v[2]=z+m;
+          v[1]=y+lift;v[2]=z;
         }
         const col=id===3?[.24,.25,.32]:[.065,.068,.106];
         for(let i=0;i<idx.length;i+=3){
@@ -244,13 +257,14 @@ function initialize(canvas){
         for(const x of [.55,.72])wall(side*x,.643,2.37-x*.40,.12,.028,lamp);
       }
     }
+    moving=false;
     if(!bufferReady){
       gl.bufferData(gl.ARRAY_BUFFER,arr.byteLength,gl.DYNAMIC_DRAW);
       gl.bufferSubData(gl.ARRAY_BUFFER,0,arr,0,yard);
       bufferReady=true;
     }
     gl.bufferSubData(gl.ARRAY_BUFFER,yard*4,arr,yard,head-yard);
-    const begin=m<12?0:yard;gl.drawArrays(gl.TRIANGLES,begin/6,(head-begin)/6);
+    const begin=m<94?0:yard;gl.drawArrays(gl.TRIANGLES,begin/6,(head-begin)/6);
   }
   render.dispose=()=>{
     gl.deleteBuffer(buffer);gl.deleteProgram(program);

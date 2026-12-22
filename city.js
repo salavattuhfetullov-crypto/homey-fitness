@@ -112,6 +112,8 @@ export function buildCity(scene,env,ctx){
       float wet=noise2d(p*vec2(.56,1.13))+.19*ridge+.05*grain;
       float repairs=smoothstep(.57,.74,noise2d(p*vec2(.26,.65)+4.8)+.065*ridge);
       float puddle=smoothstep(.59,.78,wet)*(1.-repairs);
+      float runoff=1.-smoothstep(.4,1.56,abs(p.y-17.26+.23*ridge));
+      puddle=max(puddle,runoff*(1.-smoothstep(1.,6.,abs(p.x+6.6))));
       float rough=1.-smoothstep(.32,.54,wet);
       float station=-surface.z-21.;
       float shade=(1.-smoothstep(4.6,6.,abs(p.x+20.)))*smoothstep(-2.,0.,station)*(1.-smoothstep(22.,24.,station));
@@ -130,6 +132,7 @@ export function buildCity(scene,env,ctx){
       float haze=smoothstep(14.,40.,depth);
       vec3 color=mix(vec3(.007,.009,.021),vec3(.018,.019,.025),rough)*(.84+.53*(grain-.5)+.22*ridge);
       color*=1.-shade*(.31+.46*stripe);
+      rough*=1.-.83*puddle;
       float pools=falloff*(1.-rough)*(.48+.52*ridge)*(1.-.94*repairs);
       float glint=(.12+.78*puddle)*pools*(1.-.8*shade);
       color+=mix(vec3(.031,.042,.101),vec3(.23,.121,.09),panes)*glint;
@@ -182,6 +185,12 @@ export function buildCity(scene,env,ctx){
     box(nickel,...offset(a+.04,0,.001),9.6,.004,.011,angle(a));
   }
 
+  // Segments use actual end points so the outer edge stays continuous.
+  const laneEdge=basic(0x958c89);
+  for(let m=3;m<40;m+=.74){
+    const a=offset(30+m,2.95,.004),b=offset(30+m+.74,2.95,.004);
+    box(laneEdge,(a.x+b.x)/2,.005,(a.z+b.z)/2,.102,.008,a.distanceTo(b)+.01,Math.atan2(b.x-a.x,b.z-a.z));
+  }
   // Office blocks share one shader, allowing several skyline layers without
   // thousands of separate window meshes or texture requests.
   const blocks=basic(0x565c6a);
@@ -277,12 +286,155 @@ export function buildCity(scene,env,ctx){
     }
     facade(true);facade(false);
   }
-  house(11,-13,8,12,-1,warmStone);
+  // Three facades along the same kerb. The brick material is merged once.
+  // Limit mortar contrast to features wider than a pixel in the current view.
+  const brick=basic(0x794438);
+  brick.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 bp,bn;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbp=position;bn=normal;');
+    shader.fragmentShader='varying vec3 bp,bn;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      vec2 uv=vec2((bp.x+bp.z)*3.42,bp.y*10.4);
+      vec2 px=fwidth(uv);
+      uv.x+=.5*mod(floor(uv.y),2.);
+      vec2 d=min(fract(uv),1.-fract(uv));
+      vec2 seam=(1.-smoothstep(vec2(.0),vec2(.042,.095)+px*.42,d))*(1.-smoothstep(.21,.89,px));
+      float tint=fract(52.982*fract(dot(floor(uv),vec2(.0671,.00584))));
+      vec3 clay=mix(vec3(.073,.021,.017),vec3(.195,.072,.054),.31+.52*tint*(1.-smoothstep(.3,1.,px.y)));
+      diffuseColor.rgb=mix(clay,vec3(.255,.163,.133),max(seam.x,seam.y)*.55)*(.42+.22*bn.z-.11*bn.x);
+    `);
+  };
+  const glass=basic(0x384051);
+  glass.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 gp,gn;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngp=position;gn=normal;');
+    shader.fragmentShader='varying vec3 gp,gn;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      vec3 ray=normalize(gp-cameraPosition);
+      vec3 ref=reflect(ray,gn);
+      float rim=pow(1.-abs(dot(ray,gn)),3.);
+      float stripe=abs(fract(.24*(gp.x+gp.z+6.*(ref.x+ref.z)))-.5);
+      diffuseColor.rgb=vec3(.12,.2,.33)*(.52+rim)+vec3(1.,.7,.45)*(1.-smoothstep(.0,.04,stripe));
+      diffuseColor.a=.16+.5*rim;`);
+  };
+  glass.transparent=true;glass.opacity=.2;glass.depthWrite=false;
+  const linen=basic(0x966b55),honey=basic(0xf6c991),woodwork=paint(0x815439);
+  function bayWindows(part,count,span,lo,floors,style){
+    const balcony=style==='loggia',period=style==='brick',bay=span/count;
+    const finish=period?brick:balcony?coolStone:warmStone;
+    const lip=balcony?1.31:.38;
+    for(let i=0;i<=count;i++)
+      part(finish,(i-count/2)*bay,lo+floors*1.52,lip*.5,balcony?.28:.5,3.04*floors,lip);
+    for(let f=0;f<floors;f++){
+      const base=lo+f*3.04;
+      part(finish,0,base+.345,lip*.5,span,.69,lip);
+      part(finish,0,base+2.831,lip*.5,span,.418,lip);
+      part(balcony?shell:reveal,0,base+.13,lip*.57,span+.18,.2,lip*1.23);
+      part(mullion,0,base+2.61,lip*.45,span,.09,lip);
+      for(let i=0;i<count;i++){
+        const key=(i*17+f*13+count*7)%11;
+        const u=(i+.5-count/2)*bay, y=base+1.65;
+        const bayOut=period&&i===1;
+        const t=bayOut?1.04:.088;
+        const w=bay-(balcony?.24:.42);
+        if(bayOut){
+          part(woodwork,u,y,.49,bay,3.05,.98);
+          part(shell,u,base+.5,.67,bay+.19,.18,1.45);
+          part(mullion,u,base+2.74,.65,bay+.21,.16,1.44);
+          for(const k of [-1,1]){
+            part(dusk,u+k*bay*.5,y,.61,.038,1.9,.8);
+            part(nickel,u+k*bay*.47,y,1.049,.083,2.1,.09);
+          }
+        }
+        const lit=key%3===0||key===5||bayOut&&f===0;
+        part(lit?[warm,clove,apricot,linen][key%4]:key%2?dusk:unlit,u,y,t-.04,w,1.96,.044);
+        if(lit){
+          const side=key%2?1:-1;
+          part(linen,u+side*w*.32,y,t+.025,w*.29,1.93,.038);
+          part(woodwork,u-side*.13,y-.68,t+.059,w*.63,.48,.054);
+          part(honey,u-side*w*.22,y+.23,t+.07,.28,.22,.07);
+          part(mullion,u-side*w*.22,y+.6,t+.06,.02,.53,.025);
+        }
+        part(glass,u,y,t+.145,w,1.93,.015);
+        part(mullion,u,y,t+.17,.061,1.94,.067);
+        part(mullion,u,y+.49,t+.17,w,.059,.069);
+        if(!balcony)part(shell,u,base+.66,t+.24,w+.18,.089,.37);
+        else{
+          part(frame,u,base+.68,1.34,bay,.55,.09);
+          part(nickel,u,base+1.18,1.38,bay,.06,.073);
+          for(const k of [-1,1])part(mullion,u+k*.29*bay,base+.79,1.37,.047,.8,.046);
+        }
+      }
+    }
+  }
+  function residence(x,z,w,d,dir){
+    box(reveal,x,7.56,z,w,15.12,d);
+    box(mullion,x,15.18,z,w+1.5,.2,d+1.55);
+    box(coolStone,x,15.85,z,w*.6,1.3,d*.7);
+    for(const front of [true,false]){
+      const part=(mat,u,y,t,a,h,b)=>front?box(mat,x+u,y,z+d/2+t,a,h,b):box(mat,x+dir*(w/2+t),y,z+u,b,h,a);
+      const span=front?w:d;
+      bayWindows(part,Math.round(span/3.5),span,2.96,4,'loggia');
+      for(let k=-1;k<=1;k++){
+        part(frame,k*span*.43,1.48,.5,.5,2.96,1.05);
+        part(k===0?warm:unlit,k*span*.28,1.29,.041,span*.24,2.51,.069);
+      }
+    }
+  }
+  residence(11,-13,8,12,-1);
+  residence(-37,12,8,11,1);
+  // One quieter, set-back building beyond the station.
   house(12,-32,9,13,-1,coolStone);
-  // Clear the cross street at the turn and the tracking lane at x=-28.6.
-  house(-35,-16.3,7,12.6,1,coolStone);
-  house(-37,12,8,11,1,warmStone);
-
+  box(blocks,-35,5.75,-16.3,7,11.5,12.6);
+  // Projecting bay and recessed stone portal above the first shop unit.
+  const front=(mat,u,y,t,a,h,b)=>box(mat,-12.47+u,y,6.42+t,a,h,b);
+  const side=(mat,u,y,t,a,h,b)=>box(mat,-15.49-t,y,2.82+u,b,h,a);
+  box(reveal,-12.47,8.4,2.82,6.04,9.12,7.2);
+  bayWindows(front,3,6.04,3.84,3,'brick');
+  bayWindows(side,3,7.2,3.84,3,'brick');
+  box(mullion,-12.47,13.07,2.82,7.25,.25,8.41);
+  box(shell,-12.47,13.23,2.82,7.36,.097,8.51);
+  for(const z of [.2,4.55])box(brick,-10.51,13.73,z,.68,1.21,.88);
+  front(shell,0,3.76,.22,6.64,.21,.92);
+  for(const k of [-1,1]){
+    front(brick,k*2,1.91,.094,2,3.7,.45);
+    front(coolStone,k*2,.41,.19,2.04,.81,.62);
+    front(dusk,k*2,1.98,.33,1.16,1.96,.034);
+    front(mullion,k*2,1.98,.39,.066,2,.079);
+    front(shell,k*2,.973,.39,1.39,.12,.43);
+    front(coolStone,k*1.06,1.65,-.04,.23,3.28,1.15);
+    front(woodwork,k*.45,1.59,-.41,.89,2.32,.1);
+    front(clove,k*.45,1.77,-.32,.68,1.46,.06);
+    front(gold,k*.09,1.49,-.23,.032,.58,.045);
+    front(chalk,k*1.24,2.03,.44,.105,.63,.18);
+  }
+  for(let i=0;i<3;i++)front(i===2?reveal:shell,0,.079+i*.153,.64-i*.18,2.53-i*.11,.151,1.62-i*.35);
+  // Masonry plinth and pavement return around the outside of the bay.
+  for(let i=0;i<8;i++){
+    box(i%2?frame:reveal,-16.07+i*.97,.06,7.23,.964,.12,2.14);
+    box(nickel,-16.07+i*.97,.074,8.35,.96,.148,.165);
+  }
+  for(const k of [-1,1]){
+    front(glass,k*2,1.98,.42,1.14,1.95,.016);
+    for(let i=0;i<4;i++)front(frame,k*2,.21+i*.16,.49,2,.018,.036);
+    front(woodwork,k*2,2.63,.406,1.17,.06,.062);
+    front(coolStone,k*2,3.05,.406,1.35,.14,.26);
+  }
+  box(mullion,-9.36,1.85,3.31,.24,3.74,5.92);
+  for(let i=0;i<5;i++){
+    box(i%3?dusk:clove,-9.21,1.79,1.02+i*1.11,.1,2.71,1.02);
+    box(frame,-9.13,1.88,1.56+i*1.11,.14,3.29,.078);
+  }
+  front(mullion,0,3.26,.52,2.95,.27,2);
+  front(gold,0,3.11,1.41,2.68,.041,.045);
+  front(brick,0,3.49,.12,2.14,.28,.42);
+  front(unlit,0,2.91,-.33,1.91,.39,.18);
+  // Set-back flats over the cafe, with a gap to the old corner block.
+  box(reveal,-12.12,6.87,-12.61,5.64,6.08,13.71);
+  const cafe=(mat,u,y,t,a,h,b)=>box(mat,-14.94-t,y,-12.61+u,b,h,a);
+  bayWindows(cafe,5,13.71,3.84,2,'cafe');
+  box(frame,-12.12,10,-12.61,6.8,.22,14.61);
+  box(reveal,-12.12,10.43,-12.61,4.81,.69,11.21);
+  for(let i=0;i<4;i++){
+    box(woodwork,-13.63,.786,-9.41-i*2.35,.76,.072,.76);
+    box(mullion,-13.63,.456,-9.41-i*2.35,.084,.663,.084);
+  }
   // Stone gutters set back from the car. Separately cast kerbs have
   // occasional missing corners and a narrow, dark drainage channel.
   const iron=paint(0x333944);
@@ -590,6 +742,7 @@ export function buildCity(scene,env,ctx){
       lights.push(x,y,z);uvs.push(u*r,v*r,r);colors.push(red,green,blue);
     }
   }
+  for(const x of [-13.71,-11.23])halo(x,2.03,6.99,1.03,1,.64,.31);
   for(const [x,z] of [[-5.65,-3.6],[5.41,-16.5],[-5.65,-22],[7.48,4.7],[-5.5,6.6]])halo(x,4.65,z,1.52);
   for(const [x,z] of [[11,-13],[12,-32],[-35,-16.3],[-37,12]]){
     halo(x,1.6,z+6.6,4,.65,.25,.13);

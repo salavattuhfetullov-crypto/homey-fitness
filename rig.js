@@ -12,13 +12,22 @@ for(const k of [-1,1]){
   for(const [x,y,z] of [[.23,.25,2.4],[.86,.24,2.18],[.88,.75,2.05],[.91,.81,-2.16],[.73,.26,-2.34],[.39,.86,-2.39],[.94,.39,-1.7],[.94,.37,1.52],[.68,1.33,.16],[.52,1.39,-.47],[.64,1.32,-1],[1.025,.96,.63]])rim.push([k*x,y,z]);
   for(const z of [-1.424,1.432])for(const dz of [-.12,0,.12])rim.push([k*.92,.012,z+dz]);
 }
-export function cameraRig(m,w,entry=1,h=844){
+// Single wet bend. All quantities are reversible functions of distance.
+export function slideAt(m,direction){
+  const load=smooth(7,19.5,m)*(1-smooth(20,34,m));
+  const slip=direction*load*14*PI/180;
+  const lateral=-direction*.54*load;
+  const correction=smooth(10,19,m)*(1-smooth(20,29,m));
+  return {slip,lateral,correction,load};
+}
+export function cameraRig(m,w,entry=1,h=844,slip=0){
   const exit=smooth(-8.98,-3.3,m),pan=smooth(0,40,m),turn=smooth(60.1,68,m);
   const bay=smooth(87,142.9,m),look=smooth(166,208,m);
   const dolly=1-smooth(-.028,.69,entry);
   const distance=7.30+22.9*dolly**1.18+.68*(1-exit)+1.35*pan-.65*turn+4.4*bay-4.1*look;
-  const elevation=.92+5.73*(1-smooth(.015,.66,entry))+.32*exit+.38*pan-.52*turn+2.94*bay-1.82*look;
-  const angle=(8.5+15*(1-smooth(.04,.64,entry))+40*exit-10.5*smooth(-3.3,0,m)+51*pan+40*turn+115*bay-91*look)*PI/180;
+  const chase=smooth(0,17,m)*(1-smooth(21,39.8,m));
+  const elevation=.92+1.43*chase+5.73*(1-smooth(.015,.66,entry))+.32*exit+.38*pan-.52*turn+2.94*bay-1.82*look;
+  const angle=(8.5+64*chase+15*(1-smooth(.04,.64,entry))+40*exit-10.5*smooth(-3.3,0,m)+51*pan+40*turn+115*bay-91*look)*PI/180-slip;
   const aimY=.72+.47*(1-exit)+5.16*(1-smooth(.05,.49,entry));
   const len=hypot(distance,elevation-aimY),s=sin(angle),c=cos(angle),f=distance/len,g=(aimY-elevation)/len;
   let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;

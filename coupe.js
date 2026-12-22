@@ -235,12 +235,13 @@ export async function coupe(read){
     const top=new T.BufferGeometry();top.setIndex(roof);top.setAttribute("color",g.attributes.color);top.setAttribute("position",v);top.setAttribute("normal",g.attributes.normal);
     const panel=new T.Mesh(top,trim);panel.position.y=.002;car.add(panel);
   }
-  return {car,selectFaces:trackFaces(car,await mask),drive(distance,curvature,turn,shade,brake,travel,inside,opening,postOffset){
+  return {car,selectFaces:trackFaces(car,await mask),drive(distance,curvature,turn,shade,brake,travel,inside,opening,postOffset,correction,slip){
     release.value=T.MathUtils.smoothstep(opening,.584,.722); shopPass.value=postOffset;
     hold.value=inside;
     arcDistance.value=travel;
     for(const {hub,spin,x,z,radius} of wheels){
-      hub.rotation.y=z>0?Math.atan2(wheelbase*curvature,1-x*curvature):0;
+      const ackermann=Math.atan2(wheelbase*curvature,1-x*curvature);
+      hub.rotation.y=z>0?ackermann*(1-correction)-slip*.83*correction:0;
       spin.rotation.x=(distance-x*turn)/radius;
     }
     rear.emissiveIntensity=.33+brake*3.4;

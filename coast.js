@@ -1,6 +1,6 @@
 import {incoming,readAsset} from "./drive-fetch.js";
 import {sunset} from "./drive-cache.js";
-import {cameraRig,deliveryPose,yardKit,ropes} from './rig.js';
+import {slideAt,cameraRig,deliveryPose,yardKit,ropes} from './rig.js';
 import {buildCity} from './city.js';
 import * as T from './assets/vendor/three/three.module.min.js';
 import { HDRLoader } from './assets/vendor/three/loaders/HDRLoader.js';
@@ -26,6 +26,28 @@ const yaw=s=>lerp(deltas[Math.floor(s*5)],deltas[Math.floor(s*5)+1],s*5%1);
 // Avoid six complete path searches whenever a new worker starts.
 const stations=[30,70,98,172.9,196,238];
 const gate=stations[2]-4;
+const bendSign=Math.sign(yaw(30+27)-yaw(30+10));
+// One small spray batch. Drop ages are spatial samples, not wall time.
+function water(car){
+  const g=new T.BufferGeometry(),p=[];
+  for(let i=1;i<=152;i++){
+    const u=i/153,r=(i*41%89)/89,b=(i*23%71)/71;
+    const x=-bendSign*(.81+u*(.18+.48*r)),z=-1.435-u*(.88+.77*b);
+    const y=.013+4*u*(1-u)*(.008+.22*b*b);
+    p.push(x,y,z,x-bendSign*.031*r,y+.045*(.5-u),z-.06-.12*b);
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  const m=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{amount:{value:0}},
+    vertexShader:`varying float fade;void main(){vec4 v=modelViewMatrix*vec4(position,1.);
+      gl_Position=projectionMatrix*v;fade=clamp(3.+position.z,0.,1.);}`,
+    fragmentShader:`uniform float amount;varying float fade;void main(){
+      gl_FragColor=vec4(.81,.8,.93,amount*fade);}`});
+  const mist=new T.LineSegments(g,m);car.add(mist);
+  return (d,detail)=>{
+    m.uniforms.amount.value=.33*smooth(15,18.8,d)*(1-smooth(20,23,d));
+    mist.visible=detail===1&&m.uniforms.amount.value>0;
+  };
+}
 function reflection(){
   const c=typeof document==="undefined"?new OffscreenCanvas(768,384):document.createElement("canvas");c.width=768;c.height=384;
   const g=c.getContext("2d"),grad=g.createLinearGradient(0,0,0,384);
@@ -260,6 +282,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.09,520);
   const [model,env]=await resources;
   scene.add(model.car);
+  const spray=water(model.car);
   const updateCity=buildCity(scene,env,{T,point,offset,angle,gate,stations,length,reflection,mergeGeometries});
   const container=freight(scene);
   let oldW,oldH,tracking,rig;
@@ -280,23 +303,26 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
     const s0=stations[0],s=s0+m;
 
     const bearing=yaw(s),curve=(yaw(s+.8)-yaw(s-.8))/1.6;
+    const {slip,lateral,correction}=slideAt(m,bendSign);
     const pos=point(s),under=smooth(gate-3,gate,s)*(1-smooth(gate+22,gate+25,s));
     const shade=under*(.39+.22*cos((s-gate)*PI/2));
 
     container?.(opening,m<22,m+9);
     model.car.visible=opening>.49;
-    model.car.position.copy(pos);model.car.rotation.y=bearing;
+    pos.x+=cos(bearing)*lateral;pos.z-=sin(bearing)*lateral;
+    model.car.position.copy(pos);model.car.rotation.y=bearing+slip;
+    spray(m,detail);
     const exit=smooth(-8.98,-3.3,m);
     const lift=.034*(1-smooth(-5.3,-2.36,m));
     const bounce=Math.exp(-((m+5.25)**2)*7)*Math.sin((m+5.38)*6);
     model.car.position.y=lift+.014*bounce+deliveryPose(opening).lift;
     model.car.rotation.x=.009*bounce;
-    model.drive(m+9,curve,bearing,shade,smooth(206.5,208,m),s-gate,1-exit,opening,post?m-post:30);
+    model.drive(m+9,curve,bearing+slip,shade,smooth(206.5,208,m),s-gate,1-exit,opening,post?m-post:30,correction,slip);
     const shot=m>=40&&m<=60.1?1:m>=68&&m<=87?2:0;
-    if(!shot||shot!==tracking)rig=cameraRig(m,w,opening,h);
+    if(!shot||shot!==tracking)rig=cameraRig(m,w,opening,h,slip);
     tracking=shot;
     const {distance,elevation,focus,viewWidth,angle,aimY,shift}=rig;
-    const az=bearing+angle;
+    const az=bearing+slip+angle;
     model.selectFaces(m);
     const aim=lookTarget.copy(pos);
     aim.y=aimY;
@@ -306,7 +332,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
     camera.fov=360/PI*Math.atan(viewWidth*h/(2*w*camera.position.distanceTo(aim)));
     camera.setViewOffset(w,h,-w*shift-offsetX,h*.5-center+(aim.y-focus)*w/viewWidth,w,h);
     camera.updateMatrixWorld(true);
-    updateCity(s,pos,bearing,detail,camera);
+    updateCity(s,pos,bearing+slip,detail,camera);
     renderer.render(scene,camera);
   }
   // A shader compile alone leaves the driver to upload index buffers and
@@ -320,7 +346,7 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=r
       renderer.setScissorTest(true);
       renderer.setScissor(0,0,1,1);
       try{
-        for(const m of [0,44.8,69.98])
+        for(const m of [0,19,44.8,69.98])
           drive({m,post:m||null,stage:args[0].stage},center,w,h,1);
       }finally{renderer.setScissorTest(false)}
     }

@@ -6,6 +6,23 @@ const idle={transitions:[],planTransitions:[],update(){}};
 let focusCard;
 const ease=(a,b,x)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u)};
 const faces=new WeakMap();
+// Rasterise the broad penumbra once. No new gradient shaders or inherited
+// custom properties need to be evaluated on the first frame of a crossing.
+let texture;
+function cornerLight(card){
+  if(!texture){
+    texture=document.createElement("canvas");
+    texture.width=texture.height=80;
+    const c=texture.getContext("2d"),g=c.createRadialGradient(40,40,0,40,40,40);
+    g.addColorStop(0,"#fa648438");g.addColorStop(.44,"#fa64841b");g.addColorStop(1,"#fa648400");
+    c.fillStyle=g;c.fillRect(0,0,80,80);
+  }
+  const lamp=texture.cloneNode(false);
+  lamp.className="window-wash";
+  lamp.setAttribute("aria-hidden","true");
+  lamp.getContext("2d").drawImage(texture,0,0);
+  card.append(lamp);return lamp;
+}
 function face(frame){
   if(faces.has(frame))return faces.get(frame);
   const card=frame.querySelector(".day-card,.core-card");
@@ -23,7 +40,7 @@ function face(frame){
     }
     title.append(group);
   }
-  const f={card,chars,copy:card.querySelectorAll(".day-copy p,ul"),drawer:frame.querySelector("#day-drawer")};
+  const f={card,lamp:cornerLight(card),title,chars,copy:card.querySelectorAll(".day-copy p,ul"),drawer:frame.querySelector("#day-drawer")};
   faces.set(frame,f);return f;
 }
 function reset(frame){
@@ -32,8 +49,8 @@ function reset(frame){
   frame.style.removeProperty("transform");delete frame.dataset.shutter;
   const f=faces.get(frame);
   if(!f)return;
-  f.card.style.removeProperty("--wash");f.card.style.removeProperty("--drift");
-  for(const el of [...f.chars,...f.copy,...frame.querySelectorAll("#day-drawer")]){
+  f.lamp.style.opacity="0";
+  for(const el of [f.title,...f.chars,...f.copy,...frame.querySelectorAll("#day-drawer")]){
     el.style.removeProperty("opacity");el.style.removeProperty("transform");
   }
   f.key=null;
@@ -53,20 +70,22 @@ function reveal(frame,show,t,y){
   if(f.key===t&&drawer===f.drawer)return;
   f.key=t;f.drawer=drawer;
   const enter=t>=.405;
-  const level=enter?ease(.45,.66,t):1-ease(.25,.405,t);
-  f.card.style.setProperty("--wash",String(Math.sin(t*Math.PI)**2));
-  f.card.style.setProperty("--drift",(t*30-15)+"%");
+  const level=enter?ease(.405,.532,t):1-ease(.25,.405,t);
+  f.lamp.style.opacity=String(Math.sin(t*Math.PI)**2);
+  f.lamp.style.transform="translate3d("+(t*30-15)+"%,0,0)";
   for(const el of f.copy){
     el.style.opacity=level;
     el.style.transform=level===1?"none":"translate3d(0,"+((enter?8:-8)*(1-level))+"px,0)";
   }
   if(drawer)drawer.style.opacity=level;
+  // Move the entire heading as one layer. Letters only change alpha.
+  const titleLevel=enter?ease(.405,.529,t):1-ease(.23,.405,t);
+  f.title.style.transform=titleLevel===1?"none":"translateY("+((enter?8:-8)*(1-titleLevel))+"px)";
   for(let i=0;i<f.chars.length;i++){
-    const d=.076*i/f.chars.length;
-    const a=enter?ease(.405+d,.51+d,t):1-ease(.23+d,.329+d,t);
+    const d=.05*i/f.chars.length;
+    const a=enter?ease(.405+d,.479+d,t):1-ease(.23+d,.329+d,t);
     const el=f.chars[i];
     el.style.opacity=a;
-    el.style.transform=a===1?"none":"translate3d(0,"+((enter?8:-8)*(1-a))+"px,0)";
   }
 }
 document.addEventListener("focusin",event=>focusCard?.(event));
@@ -91,6 +110,7 @@ function measurePlan(y,w,room,crossing,active){
     return idle;
   }
   const rect=rail.getBoundingClientRect();
+  sheets.forEach(face);
   const heights=sheets.map(s=>s.offsetHeight);
   const drawer=body&&{
     index:sheets.indexOf(body.closest(".day-sheet")),
@@ -190,6 +210,7 @@ export function measurePanels(y,w,h){
   }
 
   const rect=rail.getBoundingClientRect();
+  cards.forEach(card=>face(card.parentElement));
   const start=Math.round(scrollY+rect.top-y-8);
   const transitions=[];
   let cursor=start;
