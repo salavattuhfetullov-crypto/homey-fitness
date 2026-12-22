@@ -1,3 +1,4 @@
+import {incoming,readAsset} from "./drive-fetch.js";
 import {sunset} from "./drive-cache.js";
 import {cameraRig,deliveryPose,yardKit,ropes} from './rig.js';
 import {buildCity} from './city.js';
@@ -237,13 +238,18 @@ function freight(scene){
   const streak=part(ramp,new T.MeshBasicMaterial({color:0xff97bc,transparent:true,opacity:.83}),.038,2.04,.003,-1.34,1.15,.149);
   const seam=part(box,glow,2.76,.026,.056,0,.002,3.129);
   batchParts(box,[seam]);batchParts(ramp,[streak]);
+  let previous=-1,shown=true;
   return (v,active,exit)=>{
+    if(!active&&!shown)return;
+    shown=active;
     box.visible=yard.visible=baseShadow.visible=puddle.visible=active;
     if(!active)return;
     beams.position.z=.22+exit;
     beams.visible=exit<1.6;
     if(beams.visible)for(const bulb of beams.children)bulb.scale.setScalar(1-smooth(.11,1.6,exit));
 
+    if(previous===v)return;
+    previous=v;
     const {lift,swing,lock,hook}=deliveryPose(v);
     box.position.y=lift;
 
@@ -259,9 +265,9 @@ function freight(scene){
   };
 }
 
-export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
+export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1,read=readAsset){
   // Start the asset requests while WebGL is initialising.
-  const resources=Promise.all([coupe(),sunset().catch(async()=>{
+  const resources=Promise.all([coupe(read),sunset(read).catch(async()=>{
     const env=await new HDRLoader().loadAsync("./assets/venice-sunset.hdr").catch(()=>null);
     if(env)env.mapping=T.EquirectangularReflectionMapping;
     return env;
@@ -276,7 +282,8 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
   const updateCity=buildCity(scene,env,{T,point,offset,angle,gate,stations,length,reflection,mergeGeometries});
   const pier=makePier(scene);
   const container=freight(scene);
-  let oldW,oldH;
+  let oldW,oldH,tracking,rig;
+  const lookTarget=new V();
   // Static geometry is already in local space. Only parent transforms change.
   scene.traverse(o=>{if(o.isMesh && o.parent===scene && o.renderOrder!==-2){
     o.updateMatrix();o.matrixAutoUpdate=false;
@@ -288,14 +295,13 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
     if(w!==oldW||h!==oldH){
       const ratio=Math.min(2,Math.max(1.25,dpr),Math.sqrt((w>700?1300000:510000)/(w*h)));
       renderer.setDrawingBufferSize(w,h,ratio);
-      oldW=w;oldH=h;
+      oldW=w;oldH=h;tracking=0;
     }
     const s0=stations[0],s=s0+m;
 
     const bearing=yaw(s),curve=(yaw(s+.8)-yaw(s-.8))/1.6;
     const pos=point(s),under=smooth(gate-3,gate,s)*(1-smooth(gate+22,gate+25,s));
     const shade=under*(.39+.22*cos((s-gate)*PI/2));
-    updateCity(s,pos,bearing,detail);
 
     container?.(opening,m<22,m+9);
     model.car.visible=opening>.49;
@@ -306,17 +312,21 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
     model.car.position.y=lift+.014*bounce+deliveryPose(opening).lift;
     model.car.rotation.x=.009*bounce;
     model.drive(m+9,curve,bearing,shade,smooth(206.5,208,m),s-gate,1-exit,opening,post?m-post:30);
-    const {distance,elevation,focus,viewWidth,angle,aimY,shift}=cameraRig(m,w,opening,h);
+    const shot=m>=40&&m<=60.1?1:m>=68&&m<=87?2:0;
+    if(!shot||shot!==tracking)rig=cameraRig(m,w,opening,h);
+    tracking=shot;
+    const {distance,elevation,focus,viewWidth,angle,aimY,shift}=rig;
     const az=bearing+angle;
-    model.selectFaces(sin(az-bearing)*distance,elevation,cos(az-bearing)*distance);
-    const aim=pos.clone();
+    model.selectFaces(m);
+    const aim=lookTarget.copy(pos);
     aim.y=aimY;
-    camera.position.copy(pos).add(new V(sin(az)*distance,elevation,cos(az)*distance));
+    camera.position.set(pos.x+sin(az)*distance,elevation,pos.z+cos(az)*distance);
     camera.lookAt(aim);
     camera.aspect=w/h;
     camera.fov=360/PI*Math.atan(viewWidth*h/(2*w*camera.position.distanceTo(aim)));
     camera.setViewOffset(w,h,-w*shift-offsetX,h*.5-center+(aim.y-focus)*w/viewWidth,w,h);
     camera.updateMatrixWorld(true);
+    updateCity(s,pos,bearing,detail,camera);
     const edge=pier(post,m,camera,w,h,stage);
     renderer.render(scene,camera);
     return edge;
@@ -326,13 +336,15 @@ export async function makeDrive(canvas,dpr=globalThis.devicePixelRatio||1){
 
 // The worker owns the canvas for its lifetime. Each reply includes the projected edges for that exact pose.
 if(typeof document==="undefined"){
+  const transfers=incoming();
   let paint,surface,device,cold=true;
   self.onmessage=async({data})=>{
     try{
+      if(data.key){transfers.accept(data);return}
       if(data.canvas){
         surface=data.canvas;
         surface.addEventListener("webglcontextlost",e=>{e.preventDefault();self.postMessage({error:"WebGL context lost"})});
-        paint=await makeDrive(surface,data.dpr);
+        paint=await makeDrive(surface,data.dpr,transfers.read);
         const gl=surface.getContext("webgl2"),ext=gl.getExtension("WEBGL_debug_renderer_info");
         device=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):"WebGL 2";
         self.postMessage({loaded:true,device});

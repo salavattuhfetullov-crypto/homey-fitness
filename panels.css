@@ -236,7 +236,7 @@
 }
 
 /* Keep the visible moving sheets in independent compositor layers. */
-.coast[data-zone="1"] ~ .layout .travelling .day-sheet:not([style*="pointer-events: none"]),
-.coast[data-zone="2"] ~ .layout .travelling .core-card:not([style*="pointer-events: none"]) {
+.coast[data-zone="1"] ~ .layout .travelling .day-sheet.in-frame,
+.coast[data-zone="2"] ~ .layout .travelling .core-card.in-frame {
   will-change: transform,clip-path;
 }

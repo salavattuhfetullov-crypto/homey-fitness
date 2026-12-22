@@ -2,28 +2,7 @@
 // HDR remain self-contained fallbacks for older Safari or interrupted loads.
 import * as T from "./assets/vendor/three/three.module.min.js";
 import {MeshoptDecoder} from "./assets/vendor/three/meshopt.js";
-async function bytes(name){
-  if(typeof DecompressionStream==="undefined")throw Error("No streaming gzip");
-  const url=new URL("assets/"+name,import.meta.url);
-  // Only immutable versioned scene resources use the local cache.
-  let cache,res;
-  try{
-    cache=await caches.open("homey-drive-v1");
-    res=await cache.match(url);
-  }catch{}
-  const hit=!!res;
-  res??=await fetch(url,{priority:"high"});
-  if(!res.ok)throw Error(res.status);
-  const copy=!hit&&cache?res.clone():null;
-  try{
-    const unpacked=await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-    if(copy)cache.put(url,copy).catch(()=>{});
-    return unpacked;
-  }catch(error){
-    if(hit)cache.delete(url).catch(()=>{});
-    throw error;
-  }
-}
+import {readAsset} from "./drive-fetch.js";
 const decode={
   supported:MeshoptDecoder.supported,ready:MeshoptDecoder.ready,
   async decodeGltfBufferAsync(n,stride,source,mode,filter){
@@ -43,23 +22,33 @@ const decode={
     return out;
   }
 };
-export async function cachedCar(loader){
-  const packed=await bytes("m4-drive-v1.bin");
+export async function cachedCar(loader,read=readAsset){
+  const {buffer:packed}=await read("body");
   const size=new DataView(packed).getUint32(8,true);
   if(packed.byteLength!==size+481538)throw Error("Wrong model cache length");
   return [await loader.setMeshoptDecoder(decode).parseAsync(packed.slice(0,size),""),new Uint8Array(packed,size)];
 }
-export async function sunset(){
-  const p=new Uint8Array(await bytes("sunset-pmrem-v1.bin"));
+export async function sunset(read=readAsset){
+  const {buffer,legacy}=await read("light");
+  const p=new Uint8Array(buffer);
   const n=768*1024;
   if(p.length!==6*n)throw Error("Wrong sky cache length");
   const out=new Uint16Array(n*4);
-  let rg=0,g=0,bg=0;
-  for(let i=0;i<n;i++){
-    rg+=p[i]|p[n+i]<<8;
-    g+=p[2*n+i]|p[3*n+i]<<8;
-    bg+=p[4*n+i]|p[5*n+i]<<8;
-    out[i*4]=rg+g;out[i*4+1]=g;out[i*4+2]=bg+g;out[i*4+3]=15360;
+  for(let ch=0;ch<3;ch++){
+    const off=2*n*ch;
+    let left=0;
+    for(let i=0,k=ch;i<n;i++,k+=4){
+      const z=p[off+i]|p[off+n+i]<<8;
+      if(legacy){out[k]=left+=z;continue}
+      const first=i%768===0;
+      if(first)left=0;
+      const up=i<768?0:out[k-3072],diag=first||i<768?0:out[k-3076];
+      const est=Math.max(Math.min(left,up),Math.min(Math.max(left,up),left+up-diag));
+      out[k]=left=(est+((z>>>1)^-(z&1)))&65535;
+    }
+  }
+  for(let i=0;i<out.length;i+=4){
+    out[i]+=out[i+1];out[i+2]+=out[i+1];out[i+3]=15360;
   }
   const map=new T.DataTexture(out,768,1024,T.RGBAFormat,T.HalfFloatType);
   map.mapping=T.CubeUVReflectionMapping;

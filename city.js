@@ -18,6 +18,7 @@ export function buildCity(scene,env,ctx){
     if(!boxes.has(mat))boxes.set(mat,[]);
     boxes.get(mat).push(new T.BoxGeometry(w,h,d).rotateY(az).translate(x,y,z));
   }
+  const clip=new T.Frustum(),vp=new T.Matrix4(),cullers=[];
   function instances(parts,mat){
     const obj=new T.InstancedMesh(cube,mat,parts.length);
     const matrix=new T.Matrix4(),scale=new T.Vector3();
@@ -26,6 +27,32 @@ export function buildCity(scene,env,ctx){
       obj.setMatrixAt(i,matrix);obj.setColorAt(i,color);
     });
     obj.computeBoundingSphere();scene.add(obj);
+    // Keep source order (including coplanar trim). A sphere fully encloses
+    // each box under any yaw, including a margin for float rounding.
+    const bounds=parts.map(([_,x,y,z,w,h,d])=>new T.Sphere(new T.Vector3(x,y,z),Math.hypot(w,h,d)/2+.05));
+    const matrices=obj.instanceMatrix,colors=obj.instanceColor;
+    const sourceM=matrices.array.slice(),sourceC=colors.array.slice();
+    const visible=new Int32Array(parts.length).fill(-1);
+    matrices.setUsage(T.DynamicDrawUsage);colors.setUsage(T.DynamicDrawUsage);
+    cullers.push(()=>{
+      let count=0,start=parts.length,end=0;
+      for(let i=0;i<bounds.length;i++){
+        if(!clip.intersectsSphere(bounds[i]))continue;
+        if(visible[count]!==i){
+          visible[count]=i;start=Math.min(start,count);end=count+1;
+          for(let j=0;j<16;j++)matrices.array[count*16+j]=sourceM[i*16+j];
+          for(let j=0;j<3;j++)colors.array[count*3+j]=sourceC[i*3+j];
+        }
+        count++;
+      }
+      obj.count=count;
+      if(end>start){
+        matrices.clearUpdateRanges();colors.clearUpdateRanges();
+        matrices.addUpdateRange(start*16,(end-start)*16);
+        colors.addUpdateRange(start*3,(end-start)*3);
+        matrices.needsUpdate=colors.needsUpdate=true;
+      }
+    });
   }
   const carPos={value:new T.Vector2()},axis={value:new T.Vector2()};
   const sky=new T.SphereGeometry(290,28,18);
@@ -534,7 +561,9 @@ export function buildCity(scene,env,ctx){
   scene.environmentIntensity=.62;
   scene.add(new T.HemisphereLight(0xd3dbff,0xad83a8,.77));
   const sun=new T.DirectionalLight(0xd4e2ff,1.26);sun.position.set(-6,9,4);scene.add(sun,sun.target);
-  return function updateCity(s,pos,bearing,detail=1){
+  return function updateCity(s,pos,bearing,detail,camera){
+    clip.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    for(const cull of cullers)cull();
     rangeLimit.value=detail<1?14:24;
     carPos.value.set(pos.x,pos.z);axis.value.set(sin(bearing),cos(bearing));
     const tunnel=T.MathUtils.smoothstep(s,gate-3,gate)*(1-T.MathUtils.smoothstep(s,gate+22,gate+25));

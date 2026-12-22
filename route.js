@@ -1,3 +1,4 @@
+import {beginTransfers} from "./drive-fetch.js";
 const stage=document.querySelector(".coast");
 let canvas=stage.querySelector("canvas");
 // Full-detail stationary views rendered from this camera rig. Only a
@@ -89,7 +90,7 @@ function measure(){
     const r=el.getBoundingClientRect();
     return {el,end:top+r.bottom-y-(el.matches('.exercise')?58:0)};
   });
-  layout={w,h,y,crops:[],panels,sections,stops,items,arrow:app.querySelector(".go-down")};
+  layout={w,h,y,lineWidth:rail.getBoundingClientRect().width,crops:[],panels,sections,stops,items,arrow:app.querySelector(".go-down")};
   dirty=false;
 }
 export function zoneAt(top){
@@ -216,7 +217,8 @@ async function load(main=false){
         if(pending&&!media.matches&&!document.hidden)sendPose(pending.args,pending.top);
       };
       const target=canvas.transferControlToOffscreen();
-      worker.postMessage({canvas:target,dpr:devicePixelRatio},[target]);return;
+      worker.postMessage({canvas:target,dpr:devicePixelRatio},[target]);
+      beginTransfers(worker);return;
     }catch(error){retry(error);return}
   }
   try{
@@ -270,7 +272,12 @@ function paint(now){
   const route=phase<.52 ? .22*entry : phase<1 ? .22+.78*m/40
     :phase<2 ? 1+(m-40)/28 : phase<3 ? 2+(m-68)/74.9
     :phase<4 ? 3+(m-142.9)/23.1 : 4;
-  rail.style.setProperty("--travel",clamp(route/4)*100+"%");
+  const travel=clamp(route/4);
+  if(layout.travel!==travel){
+    layout.travel=travel;
+    rail.style.setProperty("--travel",travel);
+    rail.style.setProperty("--cursor",travel*layout.lineWidth+"px");
+  }
   if(entry!==layout.entry){stage.dataset.entry=entry.toFixed(5);layout.entry=entry}
   stage.dataset.phase=phase.toFixed(5);
   stage.dataset.metres=m.toFixed(4);

@@ -32,6 +32,7 @@ function measurePlan(y,w,room,crossing,active){
     body?.style.removeProperty("clip-path");
     rail.style.removeProperty("--room");
     for(const sheet of sheets){
+      sheet.classList.remove("in-frame");
       sheet.removeAttribute("style");
       sheet.parentElement.removeAttribute("style");
     }
@@ -94,7 +95,7 @@ function measurePlan(y,w,room,crossing,active){
     const pair=split(edge,(top-view.from)/crossing,rect,room,true);
     const {l:left,r:right}=pair;
     const rise=passing?view.to-top:0;
-    const stamp=[i,left,right,rise].join("/");
+    const stamp=passing?[i,left,right,rise].join("/"):i;
     if(stamp===signature)return;
     signature=stamp;
     for(const [index,sheet] of sheets.entries()){
@@ -102,6 +103,7 @@ function measurePlan(y,w,room,crossing,active){
       const hidden=!current&&!entering;
       sheet.style.clipPath=hidden?"inset(50%)":passing?mask(pair,entering,current?view.overflow:0,room):"none";
       sheet.style.transform=entering?"translate3d(0,-"+rise+"px,0)":"none";
+      if(sheet.classList.contains("in-frame")===hidden)sheet.classList.toggle("in-frame",!hidden);
       sheet.style.pointerEvents=hidden?"none":"";
     }
   }
@@ -134,6 +136,7 @@ export function measurePanels(y,w,h){
     for(const card of cards){
       card.style.removeProperty("clip-path");
       card.style.removeProperty("transform");
+      card.classList.remove("in-frame");
       card.style.removeProperty("pointer-events");
     }
     return idle;
@@ -178,7 +181,7 @@ export function measurePanels(y,w,h){
     const dy=i===cards.length-1?0:Math.round(clamp(top-view.read,0,view.overflow));
     const pair=split(edge,(top-view.from)/crossing,rect,room,false);
     const {l:left,r:right}=pair;
-    const stamp=[i,dy,left,right].join("/");
+    const stamp=passing?[i,dy,left,right].join("/"):i+"/"+dy;
     if(stamp===signature)return;
     signature=stamp;
     for(const [index,card] of cards.entries()){
@@ -186,6 +189,7 @@ export function measurePanels(y,w,h){
       const hidden=!current&&!entering;
       card.style.clipPath=hidden?"inset(50%)":passing?mask(pair,entering,current?dy:0,room):"none";
       card.style.transform=current&&dy?"translate3d(0,-"+dy+"px,0)":"none";
+      if(card.classList.contains("in-frame")===hidden)card.classList.toggle("in-frame",!hidden);
       card.style.pointerEvents=hidden?"none":"";
     }
   }

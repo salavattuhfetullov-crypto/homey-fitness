@@ -74,7 +74,14 @@ function initialize(canvas){
   const parts=lod.map(([id,vs,is])=>{
     const v=bytes(vs),idx=new Uint16Array(bytes(is).buffer);
     const points=Array.from({length:v.length/3},(_,i)=>[v[3*i]/114-1.1,v[3*i+1]/170-.01,v[3*i+2]/52-2.52]);
-    return {points,idx,id};
+    // Reuse point storage and face brightness for the entire preview.
+    const verts=points.map(p=>p.slice()),shades=new Float64Array(idx.length/3);
+    if(!id)for(let i=0;i<idx.length;i+=3){
+      const p=points[idx[i]],q=points[idx[i+1]],r=points[idx[i+2]];
+      const ny=(q[2]-p[2])*(r[0]-p[0])-(q[0]-p[0])*(r[2]-p[2]);
+      shades[i/3]=.72+.21*smooth(.13,.96,p[1])+.061*Math.sign(ny);
+    }
+    return {points,idx,id,verts,shades};
   });
   const {sin,cos,hypot}=Math;
   const dark=[.115,.12,.17],metal=[.38,.40,.48],lamp=[1,.94,.87],pink=[1,.55,.73];
@@ -205,24 +212,27 @@ function initialize(canvas){
     }
     if(u>.49){
       floor(0,m,2.1,4.9,.015,[.14,.12,.16]);
-      for(const {points,idx,id} of parts){
-        const verts=points.map(([x,y,z])=>{
+      const lift=.034*(1-smooth(-5.3,-2.36,m));
+      const wheelFront=(m+9)/.363,wheelBack=(m+9)/.371;
+      const sf=sin(wheelFront),cf=cos(wheelFront),sb=sin(wheelBack),cb=cos(wheelBack);
+      for(const {points,idx,id,verts,shades} of parts){
+        for(let i=0;i<points.length;i++){
+          const src=points[i],v=verts[i];
+          let y=src[1],z=src[2];
           if(id>1){
-            const r=z>0?.363:.371,hub=z>0?1.433:-1.424;
-            const a=(m+9)/r,dy=y-r,dz=z-hub;
-            y=r+dy*cos(a)-dz*sin(a);z=hub+dz*cos(a)+dy*sin(a);
+            const front=z>0,r=front?.363:.371,hub=front?1.433:-1.424;
+            const c=front?cf:cb,s=front?sf:sb,dy=y-r,dz=z-hub;
+            y=r+dy*c-dz*s;z=hub+dz*c+dy*s;
           }
-          return [x,y+.034*(1-smooth(-5.3,-2.36,m)),z+m];
-        });
+          v[1]=y+lift;v[2]=z+m;
+        }
+        const col=id===3?[.24,.25,.32]:[.065,.068,.106];
         for(let i=0;i<idx.length;i+=3){
-          const p=verts[idx[i]],q=verts[idx[i+1]],r=verts[idx[i+2]];
-          let color=id===3?[.24,.25,.32]:[.065,.068,.106];
           if(!id){
-            const ny=(q[2]-p[2])*(r[0]-p[0])-(q[0]-p[0])*(r[2]-p[2]);
-            const l=(.64+.35*ex)*(.72+.21*smooth(.13,.96,p[1])+.061*Math.sign(ny));
-            color=[l,.59*l,.79*l];
+            const l=(.64+.35*ex)*shades[i/3];
+            col[0]=l;col[1]=.59*l;col[2]=.79*l;
           }
-          put(p,color);put(q,color);put(r,color);
+          put(verts[idx[i]],col);put(verts[idx[i+1]],col);put(verts[idx[i+2]],col);
         }
       }
       for(const side of [-1,1]){
